@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="350" viewBox="0 0 850 350" style="background:#ffffff; font-family:sans-serif;">
+  <defs>
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+    </marker>
+  </defs>
+  <text x="425" y="30" text-anchor="middle" font-size="16" font-weight="bold" fill="#1e293b">Workflow DAG (Critical Path: 30.0)</text>
+  <path d="M 140 100.5 C 205 100.5 205 155 270 155" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-gray)" />
+  <path d="M 140 209.5 C 205 209.5 205 155 270 155" fill="none" stroke="#dc2626" stroke-width="3" marker-end="url(#arrow-red)" />
+  <path d="M 360 155 C 425 155 425 155 490 155" fill="none" stroke="#dc2626" stroke-width="3" marker-end="url(#arrow-red)" />
+  <path d="M 580 155 C 645 155 645 155 710 155" fill="none" stroke="#dc2626" stroke-width="3" marker-end="url(#arrow-red)" />
+  <g transform="translate(50,78.5)">
+    <rect width="90" height="44" rx="6" ry="6" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5" />
+    <text x="45" y="18" text-anchor="middle" font-size="12" font-weight="bold" fill="#0f172a">T1</text>
+    <text x="45" y="34" text-anchor="middle" font-size="10" fill="#64748b">d=5.0</text>
+  </g>
+  <g transform="translate(50,187.5)">
+    <rect width="90" height="44" rx="6" ry="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2.5" />
+    <text x="45" y="18" text-anchor="middle" font-size="12" font-weight="bold" fill="#991b1b">T2</text>
+    <text x="45" y="34" text-anchor="middle" font-size="10" fill="#64748b">d=8.0</text>
+  </g>
+  <g transform="translate(270,133)">
+    <rect width="90" height="44" rx="6" ry="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2.5" />
+    <text x="45" y="18" text-anchor="middle" font-size="12" font-weight="bold" fill="#991b1b">T3</text>
+    <text x="45" y="34" text-anchor="middle" font-size="10" fill="#64748b">d=10.0</text>
+  </g>
+  <g transform="translate(490,133)">
+    <rect width="90" height="44" rx="6" ry="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2.5" />
+    <text x="45" y="18" text-anchor="middle" font-size="12" font-weight="bold" fill="#991b1b">T4</text>
+    <text x="45" y="34" text-anchor="middle" font-size="10" fill="#64748b">d=7.0</text>
+  </g>
+  <g transform="translate(710,133)">
+    <rect width="90" height="44" rx="6" ry="6" fill="#fee2e2" stroke="#dc2626" stroke-width="2.5" />
+    <text x="45" y="18" text-anchor="middle" font-size="12" font-weight="bold" fill="#991b1b">T5</text>
+    <text x="45" y="34" text-anchor="middle" font-size="10" fill="#64748b">d=5.0</text>
+  </g>
+  <g transform="translate(50,330)">
+    <line x1="0" y1="-5" x2="25" y2="-5" stroke="#dc2626" stroke-width="3" marker-end="url(#arrow-red)"/>
+    <text x="32" y="-1" font-size="11" fill="#1e293b">Critical Path (Zero Slack)</text>
+    <line x1="220" y1="-5" x2="245" y2="-5" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-gray)"/>
+    <text x="252" y="-1" font-size="11" fill="#64748b">Regular Dependency</text>
+  </g>
+</svg>

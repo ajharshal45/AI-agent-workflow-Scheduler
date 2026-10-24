@@ -42,6 +42,11 @@ dist-ssr/
 .env.*
 !.env.example
 
+# Build binaries & object files
+*.exe
+*.o
+*.obj
+
 # IDE / System files
 .vscode/
 .idea/
@@ -49,3 +54,4 @@ dist-ssr/
 *.swo
 .DS_Store
 Thumbs.db
+codebase.txt

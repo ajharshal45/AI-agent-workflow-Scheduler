@@ -293,6 +293,71 @@ export default function BenchmarkView() {
             </div>
           </div>
 
+          {/* Exact Solver Optimality vs Limits by Task Size */}
+          {(() => {
+            const sizeMap = {};
+            benchmarkResult.results.forEach((r) => {
+              if (!sizeMap[r.num_tasks]) {
+                sizeMap[r.num_tasks] = { total: 0, proven: 0, limit: 0, exactRuns: 0 };
+              }
+              sizeMap[r.num_tasks].total++;
+              const isExact = r.algorithm.includes('Branch') || r.algorithm.includes('Backtrack');
+              if (isExact) {
+                sizeMap[r.num_tasks].exactRuns++;
+                if (r.optimality_status === 'PROVEN_OPTIMAL' || r.optimality_status === 'OPTIMAL') {
+                  sizeMap[r.num_tasks].proven++;
+                } else if (r.optimality_status.includes('LIMIT')) {
+                  sizeMap[r.num_tasks].limit++;
+                }
+              }
+            });
+
+            const sizes = Object.keys(sizeMap).sort((a, b) => Number(a) - Number(b));
+            if (!sizes.length) return null;
+
+            return (
+              <div className="card">
+                <div className="card-header">
+                  <h3 className="card-title">Search Space Honesty: Proven Optimal vs Limit Reached by Task Count</h3>
+                </div>
+                <div className="table-wrapper">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Tasks (|V|)</th>
+                        <th>Total Evaluations</th>
+                        <th>Exact Solver Runs</th>
+                        <th>Proven Optimal</th>
+                        <th>Limit Reached</th>
+                        <th>Resolution Rate</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sizes.map((sz) => {
+                        const st = sizeMap[sz];
+                        const pct = st.exactRuns > 0 ? ((st.proven / st.exactRuns) * 100).toFixed(1) : 'N/A';
+                        return (
+                          <tr key={sz}>
+                            <td className="mono" style={{ fontWeight: 700 }}>{sz}</td>
+                            <td className="mono">{st.total}</td>
+                            <td className="mono">{st.exactRuns}</td>
+                            <td className="mono" style={{ color: 'var(--emerald)', fontWeight: 700 }}>{st.proven}</td>
+                            <td className="mono" style={{ color: st.limit > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>{st.limit}</td>
+                            <td>
+                              <span className={`badge ${Number(pct) >= 90 ? 'badge-optimal' : 'badge-neutral'}`}>
+                                {pct}%
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Granular Execution Results Table */}
           <div className="card">
             <div className="card-header">

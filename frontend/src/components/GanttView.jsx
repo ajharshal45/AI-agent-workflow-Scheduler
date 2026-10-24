@@ -74,6 +74,7 @@ export default function GanttView({
                   <option value="LPT">LPT (Longest Processing Time)</option>
                   <option value="SPT">SPT (Shortest Processing Time)</option>
                   <option value="FIFO">FIFO (Topological Order)</option>
+                  <option value="LIST">LIST (Input Order / Graham List)</option>
                 </select>
               </div>
             )}

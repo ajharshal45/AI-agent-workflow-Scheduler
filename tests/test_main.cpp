@@ -1,0 +1,363 @@
+#include <iostream>
+#include <cassert>
+#include <cmath>
+#include <vector>
+#include <string>
+#include <iomanip>
+
+#include "dag.hpp"
+#include "validator.hpp"
+#include "cycle_detect.hpp"
+#include "topo_sort.hpp"
+#include "critical_path.hpp"
+#include "greedy.hpp"
+#include "backtrack.hpp"
+#include "bnb.hpp"
+#include "schedule_checker.hpp"
+#include "json_reader.hpp"
+#include "random_dag.hpp"
+
+#define TEST_ASSERT(cond, msg) \
+    do { \
+        if (!(cond)) { \
+            std::cerr << "FAILED ASSERTION: " << msg << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
+            std::exit(1); \
+        } \
+    } while (0)
+
+void test_kahn_topological_sort() {
+    std::cout << "[TEST] Running Kahn's Algorithm tests (chain, parallel, diamond, cycle)...\n";
+
+    // 1. Chain: A -> B -> C -> D
+    {
+        std::vector<Task> tasks = {
+            {"A", "A", 2.0, {}, 0, "c", 0},
+            {"B", "B", 3.0, {"A"}, 0, "c", 1},
+            {"C", "C", 4.0, {"B"}, 0, "c", 2},
+            {"D", "D", 1.0, {"C"}, 0, "c", 3}
+        };
+        DAG dag(tasks);
+        TopoResult res = TopoSort::kahn_sort(dag);
+        TEST_ASSERT(res.valid, "Chain DAG must be valid");
+        TEST_ASSERT(res.order.size() == 4, "Chain DAG order size must be 4");
+        TEST_ASSERT(res.order[0] == "A" && res.order[1] == "B" && res.order[2] == "C" && res.order[3] == "D",
+                    "Chain must be strictly A, B, C, D");
+    }
+
+    // 2. Parallel: A, B, C
+    {
+        std::vector<Task> tasks = {
+            {"A", "A", 2.0, {}, 0, "c", 0},
+            {"B", "B", 3.0, {}, 0, "c", 1},
+            {"C", "C", 4.0, {}, 0, "c", 2}
+        };
+        DAG dag(tasks);
+        TopoResult res = TopoSort::kahn_sort(dag);
+        TEST_ASSERT(res.valid, "Parallel DAG must be valid");
+        TEST_ASSERT(res.order.size() == 3, "Parallel DAG order size must be 3");
+    }
+
+    // 3. Diamond: A -> B, A -> C, B -> D, C -> D
+    {
+        std::vector<Task> tasks = {
+            {"A", "A", 2.0, {}, 0, "c", 0},
+            {"B", "B", 3.0, {"A"}, 0, "c", 1},
+            {"C", "C", 4.0, {"A"}, 0, "c", 2},
+            {"D", "D", 1.0, {"B", "C"}, 0, "c", 3}
+        };
+        DAG dag(tasks);
+        TopoResult res = TopoSort::kahn_sort(dag);
+        TEST_ASSERT(res.valid, "Diamond DAG must be valid");
+        TEST_ASSERT(res.order.front() == "A", "A must be first in diamond");
+        TEST_ASSERT(res.order.back() == "D", "D must be last in diamond");
+    }
+
+    // 4. Cycle rejection: A -> B -> C -> A
+    {
+        std::vector<Task> tasks = {
+            {"A", "A", 2.0, {"C"}, 0, "c", 0},
+            {"B", "B", 3.0, {"A"}, 0, "c", 1},
+            {"C", "C", 4.0, {"B"}, 0, "c", 2}
+        };
+        DAG dag(tasks);
+        TopoResult res = TopoSort::kahn_sort(dag);
+        TEST_ASSERT(!res.valid, "Cycle must be rejected by Kahn's algorithm");
+        TEST_ASSERT(res.order.empty(), "Cycle must produce empty order on failure");
+
+        CycleResult cres = CycleDetector::detect_cycle(dag);
+        TEST_ASSERT(cres.has_cycle, "CycleDetector must find cycle");
+        TEST_ASSERT(!cres.cycle_path.empty(), "Cycle path must not be empty");
+    }
+
+    std::cout << "  -> Kahn topological sort & cycle tests PASSED.\n";
+}
+
+void test_validator() {
+    std::cout << "[TEST] Running Validator tests (missing dep, duplicate id, self-dependency, non-positive dur)...\n";
+
+    // 1. Missing dependency
+    {
+        Workflow wf;
+        wf.number_of_workers = 2;
+        wf.tasks = {
+            {"T1", "T1", 5.0, {"NON_EXISTENT"}, 0, "c", 0}
+        };
+        ValidationResult res = Validator::validate(wf);
+        TEST_ASSERT(!res.valid, "Missing dependency must fail validation");
+    }
+
+    // 2. Duplicate task IDs
+    {
+        Workflow wf;
+        wf.number_of_workers = 2;
+        wf.tasks = {
+            {"T1", "T1", 5.0, {}, 0, "c", 0},
+            {"T1", "T1 clone", 3.0, {}, 0, "c", 1}
+        };
+        ValidationResult res = Validator::validate(wf);
+        TEST_ASSERT(!res.valid, "Duplicate ID must fail validation");
+    }
+
+    // 3. Self-dependency
+    {
+        Workflow wf;
+        wf.number_of_workers = 2;
+        wf.tasks = {
+            {"T1", "T1", 5.0, {"T1"}, 0, "c", 0}
+        };
+        ValidationResult res = Validator::validate(wf);
+        TEST_ASSERT(!res.valid, "Self-dependency must fail validation");
+    }
+
+    // 4. Non-positive duration
+    {
+        Workflow wf;
+        wf.number_of_workers = 2;
+        wf.tasks = {
+            {"T1", "T1", 0.0, {}, 0, "c", 0}
+        };
+        ValidationResult res = Validator::validate(wf);
+        TEST_ASSERT(!res.valid, "Zero duration must fail validation");
+
+        wf.tasks[0].duration = -5.0;
+        ValidationResult res2 = Validator::validate(wf);
+        TEST_ASSERT(!res2.valid, "Negative duration must fail validation");
+    }
+
+    // 5. Worker count < 1
+    {
+        Workflow wf;
+        wf.number_of_workers = 0;
+        wf.tasks = {
+            {"T1", "T1", 5.0, {}, 0, "c", 0}
+        };
+        ValidationResult res = Validator::validate(wf);
+        TEST_ASSERT(!res.valid, "Worker count < 1 must fail validation");
+    }
+
+    std::cout << "  -> Validator tests PASSED.\n";
+}
+
+void test_critical_path_research_workflow() {
+    std::cout << "[TEST] Running Critical Path test on sample_data/research_workflow.json...\n";
+
+    Workflow wf = WorkflowReader::read_from_file("sample_data/research_workflow.json");
+    DAG dag(wf.tasks);
+    CriticalPathResult cp_res = CriticalPathAnalyzer::analyze(dag);
+
+    TEST_ASSERT(cp_res.valid, "CPM analysis must succeed on research_workflow.json");
+
+    // Project duration must be 30.0
+    TEST_ASSERT(std::abs(cp_res.project_duration - 30.0) < 1e-9,
+                "Research workflow duration must be 30.0 (got " + std::to_string(cp_res.project_duration) + ")");
+
+    // Critical path sequence: T2, T3, T4, T5
+    std::vector<std::string> expected_path = {"T2", "T3", "T4", "T5"};
+    TEST_ASSERT(cp_res.critical_path == expected_path,
+                "Critical path must be T2 -> T3 -> T4 -> T5");
+
+    // T1 slack must be 3.0
+    TEST_ASSERT(cp_res.task_metrics.count("T1") > 0, "TaskMetrics must contain T1");
+    double t1_slack = cp_res.task_metrics["T1"].slack;
+    TEST_ASSERT(std::abs(t1_slack - 3.0) < 1e-9,
+                "T1 slack must be 3.0 (got " + std::to_string(t1_slack) + ")");
+
+    std::cout << "  -> Critical path test on research_workflow.json PASSED (Duration 30.0, Path T2->T3->T4->T5, T1 Slack 3.0).\n";
+}
+
+void test_schedule_checker() {
+    std::cout << "[TEST] Running Schedule Validity Checker tests...\n";
+
+    Workflow wf = WorkflowReader::read_from_file("sample_data/research_workflow.json");
+    DAG dag(wf.tasks);
+
+    ScheduleResult sched = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+    std::string err;
+    TEST_ASSERT(ScheduleChecker::verify(dag, wf.number_of_workers, sched, err),
+                "Greedy schedule must pass schedule checker: " + err);
+
+    // Corrupt schedule: make a task start before its predecessor finishes
+    ScheduleResult bad_sched = sched;
+    for (auto& st : bad_sched.tasks) {
+        if (st.task_id == "T3") {
+            st.start_time = 0.0; // T3 depends on T1 (finishes at 5) and T2 (finishes at 8)
+            st.finish_time = st.duration;
+        }
+    }
+    TEST_ASSERT(!ScheduleChecker::verify(dag, wf.number_of_workers, bad_sched, err),
+                "Checker must detect predecessor violation");
+
+    // Corrupt schedule: overlap two tasks on worker 1
+    ScheduleResult overlap_sched = sched;
+    if (overlap_sched.tasks.size() >= 2) {
+        overlap_sched.tasks[1].worker_index = overlap_sched.tasks[0].worker_index;
+        overlap_sched.tasks[1].start_time = overlap_sched.tasks[0].start_time;
+        overlap_sched.tasks[1].finish_time = overlap_sched.tasks[1].start_time + overlap_sched.tasks[1].duration;
+    }
+    TEST_ASSERT(!ScheduleChecker::verify(dag, wf.number_of_workers, overlap_sched, err),
+                "Checker must detect worker overlap violation");
+
+    std::cout << "  -> Schedule validity checker tests PASSED.\n";
+}
+
+void test_search_limits() {
+    std::cout << "[TEST] Running Search Limit tests (max_states = 5)...\n";
+
+    Workflow wf = RandomDAGGenerator::generate(12, 0.2, 2, 2.0, 10.0, 9999);
+    DAG dag(wf.tasks);
+
+    ScheduleResult res = BacktrackScheduler::schedule(wf, 5, 5.0, &dag);
+    TEST_ASSERT(!res.optimality_proven, "When max_states=5, optimality_proven must be false");
+    TEST_ASSERT(res.status == "SEARCH_LIMIT_REACHED", "Status must be SEARCH_LIMIT_REACHED");
+
+    std::cout << "  -> Search limit test PASSED.\n";
+}
+
+void test_randomized_cross_check_and_bnb_pruning() {
+    std::cout << "[TEST] Running Randomized Cross-Check on >= 200 random small DAGs (<= 9 tasks)...\n";
+
+    const int TOTAL_RANDOM_RUNS = 200;
+    int bnb_fewer_or_equal_states_count = 0;
+
+    for (int i = 0; i < TOTAL_RANDOM_RUNS; ++i) {
+        int n = 4 + (i % 6); // 4..9 tasks
+        int m = 2 + (i % 2); // 2..3 workers
+        double density = (i % 3 == 0) ? 0.2 : (i % 3 == 1 ? 0.4 : 0.6);
+        unsigned int seed = 12345 + i * 37;
+
+        Workflow wf = RandomDAGGenerator::generate(n, density, m, 1.0, 10.0, seed);
+        DAG dag(wf.tasks);
+
+        CriticalPathResult cp_res = CriticalPathAnalyzer::analyze(dag);
+        double cp = cp_res.project_duration;
+        double sum_d = 0.0;
+        for (const auto& t : wf.tasks) sum_d += t.duration;
+        double lower_bound = std::max(cp, std::ceil(sum_d / m));
+
+        // Run Backtracking, B&B, and Greedy
+        ScheduleResult res_greedy = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+        ScheduleResult res_bt = BacktrackScheduler::schedule(wf, 50000, 2.0, &dag);
+        ScheduleResult res_bnb = BranchAndBoundScheduler::schedule(wf, 50000, 2.0, &dag);
+
+        // Verify valid schedules
+        std::string err;
+        TEST_ASSERT(ScheduleChecker::verify(dag, m, res_greedy, err), "Greedy schedule invalid: " + err);
+        TEST_ASSERT(ScheduleChecker::verify(dag, m, res_bt, err), "Backtracking schedule invalid: " + err);
+        TEST_ASSERT(ScheduleChecker::verify(dag, m, res_bnb, err), "B&B schedule invalid: " + err);
+
+
+        // Both exact algorithms must find the exact same makespan
+        TEST_ASSERT(std::abs(res_bt.makespan - res_bnb.makespan) < 1e-9,
+                    "Exact makespan mismatch! Backtrack=" + std::to_string(res_bt.makespan) +
+                    " vs B&B=" + std::to_string(res_bnb.makespan) + " on instance " + std::to_string(i));
+
+        // Greedy >= exact makespan >= lower_bound
+        TEST_ASSERT(res_greedy.makespan >= res_bnb.makespan - 1e-9,
+                    "Greedy makespan cannot be strictly better than exact makespan");
+        TEST_ASSERT(res_bnb.makespan >= (lower_bound - 1e-9) || res_bnb.makespan >= (std::max(cp, sum_d / m) - 1e-9),
+                    "Exact makespan cannot be less than theoretical lower bound");
+
+        // B&B explores <= states than plain backtracking on the same instance
+        TEST_ASSERT(res_bnb.states_explored <= res_bt.states_explored,
+                    "B&B must explore <= states than backtracking (B&B: " +
+                    std::to_string(res_bnb.states_explored) + " vs BT: " + std::to_string(res_bt.states_explored) + ")");
+
+        if (res_bnb.states_explored <= res_bt.states_explored) {
+            bnb_fewer_or_equal_states_count++;
+        }
+    }
+
+    TEST_ASSERT(bnb_fewer_or_equal_states_count == TOTAL_RANDOM_RUNS, "All runs satisfied B&B <= BT states");
+    std::cout << "  -> 200/200 Randomized cross-checks PASSED: Backtrack == B&B makespan, B&B states <= BT states, Greedy >= Optimal.\n";
+}
+
+void test_greedy_suboptimal_instance() {
+    std::cout << "[TEST] Running Greedy Suboptimal Instance verification (sample_data/greedy_suboptimal.json)...\n";
+
+    Workflow wf = WorkflowReader::read_from_file("sample_data/greedy_suboptimal.json");
+    DAG dag(wf.tasks);
+
+    ScheduleResult sched_cp = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+    ScheduleResult sched_lpt = GreedyScheduler::schedule(wf, PriorityPolicy::LPT, &dag);
+    ScheduleResult sched_bnb = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag);
+
+    std::cout << "  [Measured Numbers on sample_data/greedy_suboptimal.json]:\n";
+    std::cout << "    Greedy (Critical Path): " << sched_cp.makespan << "\n";
+    std::cout << "    Greedy (LPT):           " << sched_lpt.makespan << "\n";
+    std::cout << "    Branch and Bound (Opt): " << sched_bnb.makespan << "\n";
+
+    // Requirement: verify that B&B gives 9
+    TEST_ASSERT(std::abs(sched_bnb.makespan - 9.0) < 1e-9,
+                "B&B must give makespan 9 on greedy_suboptimal.json (got " + std::to_string(sched_bnb.makespan) + ")");
+
+    std::cout << "  -> Greedy suboptimal test PASSED (B&B proven optimal = 9.0).\n";
+}
+
+void test_graham_anomaly() {
+    std::cout << "[TEST] Running Graham's List Scheduling Anomaly test (sample_data/graham_anomaly.json)...\n";
+
+    Workflow wf = WorkflowReader::read_from_file("sample_data/graham_anomaly.json");
+
+    // Run with m = 3
+    wf.number_of_workers = 3;
+    DAG dag3(wf.tasks);
+    ScheduleResult sched3 = GreedyScheduler::schedule(wf, PriorityPolicy::LIST, &dag3);
+
+    // Run with m = 4
+    wf.number_of_workers = 4;
+    DAG dag4(wf.tasks);
+    ScheduleResult sched4 = GreedyScheduler::schedule(wf, PriorityPolicy::LIST, &dag4);
+
+    std::cout << "  [Measured Numbers on sample_data/graham_anomaly.json]:\n";
+    std::cout << "    m = 3 workers (LIST policy): Makespan = " << sched3.makespan << " (expected: 12.0)\n";
+    std::cout << "    m = 4 workers (LIST policy): Makespan = " << sched4.makespan << " (expected: 15.0)\n";
+
+    TEST_ASSERT(std::abs(sched3.makespan - 12.0) < 1e-9,
+                "With m=3, makespan must be 12.0 (got " + std::to_string(sched3.makespan) + ")");
+    TEST_ASSERT(std::abs(sched4.makespan - 15.0) < 1e-9,
+                "With m=4, makespan must be 15.0 (got " + std::to_string(sched4.makespan) + ")");
+    TEST_ASSERT(sched4.makespan > sched3.makespan,
+                "Anomaly condition must hold: 4 workers takes longer than 3 workers!");
+
+    std::cout << "  -> Graham's 1966 Anomaly PASSED (m=3 -> 12.0, m=4 -> 15.0).\n";
+}
+
+int main() {
+    std::cout << "===================================================================\n";
+    std::cout << "          COMPREHENSIVE UNIT & INTEGRATION TEST SUITE\n";
+    std::cout << "===================================================================\n";
+
+    test_kahn_topological_sort();
+    test_validator();
+    test_critical_path_research_workflow();
+    test_schedule_checker();
+    test_search_limits();
+    test_randomized_cross_check_and_bnb_pruning();
+    test_greedy_suboptimal_instance();
+    test_graham_anomaly();
+
+    std::cout << "\n===================================================================\n";
+    std::cout << "                ALL TESTS PASSED CLEANLY (100%)\n";
+    std::cout << "===================================================================\n";
+    return 0;
+}

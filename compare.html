@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Greedy Suboptimality Demonstration - Scheduling Comparison</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 24px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: 26px; font-weight: 700; margin-bottom: 8px; color: #38bdf8; }
+    .subtitle { font-size: 14px; color: #94a3b8; margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #1e293b; border-radius: 8px; padding: 16px; border: 1px solid #334155; }
+    .card h3 { font-size: 15px; margin-top: 0; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+    .metric { font-size: 28px; font-weight: 700; color: #f8fafc; margin: 4px 0; }
+    .badge-opt { display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 600; border-radius: 4px; background: #059669; color: #fff; }
+    .badge-sub { display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 600; border-radius: 4px; background: #d97706; color: #fff; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 32px; background: #1e293b; border-radius: 8px; overflow: hidden; }
+    th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #334155; font-size: 14px; }
+    th { background: #0f172a; color: #94a3b8; font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    .svg-section { background: #ffffff; border-radius: 8px; padding: 16px; margin-bottom: 20px; overflow-x: auto; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+    .chart-label { font-size: 14px; font-weight: 600; color: #0f172a; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Greedy Suboptimality Demonstration</h1>
+  <div class="subtitle">Algorithmic Comparison: Event-Driven Greedy vs Exact Branch and Bound (P | prec | Cmax)</div>
+  <div class="grid">
+    <div class="card">
+      <h3>Branch &amp; Bound (Optimal)</h3>
+      <div class="metric">9.0s</div>
+      <span class="badge-opt">PROVEN OPTIMAL</span>
+      <div style="font-size:12px; color:#94a3b8; margin-top:8px;">States explored: 56 (pruned: 25)</div>
+    </div>
+    <div class="card">
+      <h3>Greedy (Critical Path)</h3>
+      <div class="metric">10.0s</div>
+      <span class="badge-sub">GAP: +11.1%</span>
+      <div style="font-size:12px; color:#94a3b8; margin-top:8px;">Utilization: 90.0%</div>
+    </div>
+    <div class="card">
+      <h3>Greedy (LPT)</h3>
+      <div class="metric">12.0s</div>
+      <span class="badge-sub">GAP: +33.3%</span>
+      <div style="font-size:12px; color:#94a3b8; margin-top:8px;">Utilization: 75.0%</div>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Metric</th><th>Greedy (CP)</th><th>Greedy (LPT)</th><th>Branch &amp; Bound</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Makespan (Cmax)</strong></td><td>10.0</td><td>12.0</td><td><strong>9.0</strong></td></tr>
+      <tr><td><strong>Precedence Lower Bound (CP)</strong></td><td>6.0</td><td>6.0</td><td>6.0</td></tr>
+      <tr><td><strong>Capacity Lower Bound (Work/m)</strong></td><td>9.0</td><td>9.0</td><td>9.0</td></tr>
+      <tr><td><strong>Optimality Gap</strong></td><td>+1.0 (11.1%)</td><td>+3.0 (33.3%)</td><td>0.0% (Exact)</td></tr>
+      <tr><td><strong>Worker Utilization</strong></td><td>90.0%</td><td>75.0%</td><td>100.0%</td></tr>
+      <tr><td><strong>States Explored</strong></td><td>6</td><td>6</td><td>56</td></tr>
+      <tr><td><strong>States Pruned</strong></td><td>-</td><td>-</td><td>25</td></tr>
+      <tr><td><strong>Runtime (&mu;s)</strong></td><td>38 &mu;s</td><td>21 &mu;s</td><td>158 &mu;s</td></tr>
+    </tbody>
+  </table>
+  <div class="svg-section">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="755" height="241" viewBox="0 0 755 241" style="background:#ffffff; font-family:sans-serif;">
+  <text x="377.5" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#1e293b">Branch & Bound (Proven Optimal)</text>
+  <text x="377.5" y="46" text-anchor="middle" font-size="11" fill="#64748b">Makespan: 9.0 | Utilization: 100.0% | Proven Optimal: Yes</text>
+  <text x="63.0" y="90.0" text-anchor="end" font-size="12" font-weight="bold" fill="#334155">W1</text>
+  <rect x="75.0" y="65.0" width="640.0" height="42.0" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="63.0" y="148.0" text-anchor="end" font-size="12" font-weight="bold" fill="#334155">W2</text>
+  <rect x="75.0" y="123.0" width="640.0" height="42.0" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="75.0" y1="65.0" x2="75.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="75.0" y1="185.0" x2="75.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="75.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">0.0</text>
+  <line x1="146.1" y1="65.0" x2="146.1" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="146.1" y1="185.0" x2="146.1" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="146.1" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">1.0</text>
+  <line x1="217.2" y1="65.0" x2="217.2" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="217.2" y1="185.0" x2="217.2" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="217.2" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">2.0</text>
+  <line x1="288.3" y1="65.0" x2="288.3" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="288.3" y1="185.0" x2="288.3" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="288.3" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">3.0</text>
+  <line x1="359.4" y1="65.0" x2="359.4" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="359.4" y1="185.0" x2="359.4" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="359.4" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">4.0</text>
+  <line x1="430.6" y1="65.0" x2="430.6" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="430.6" y1="185.0" x2="430.6" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="430.6" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">5.0</text>
+  <line x1="501.7" y1="65.0" x2="501.7" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="501.7" y1="185.0" x2="501.7" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="501.7" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">6.0</text>
+  <line x1="572.8" y1="65.0" x2="572.8" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="572.8" y1="185.0" x2="572.8" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="572.8" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">7.0</text>
+  <line x1="643.9" y1="65.0" x2="643.9" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="643.9" y1="185.0" x2="643.9" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="643.9" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">8.0</text>
+  <line x1="715.0" y1="65.0" x2="715.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="715.0" y1="185.0" x2="715.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="715.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">9.0</text>
+  <g>
+    <title>Task A1 [0.0 -> 3.0] (d=3.0)</title>
+    <rect x="75.0" y="68.0" width="213.3" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="181.7" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">A1</text>
+  </g>
+  <g>
+    <title>Task B1 [0.0 -> 2.0] (d=2.0)</title>
+    <rect x="75.0" y="126.0" width="142.2" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="146.1" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">B1</text>
+  </g>
+  <g>
+    <title>Task B2 [2.0 -> 6.0] (d=4.0)</title>
+    <rect x="217.2" y="126.0" width="284.4" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="359.4" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">B2</text>
+  </g>
+  <g>
+    <title>Task C1 [3.0 -> 5.0] (d=2.0)</title>
+    <rect x="288.3" y="68.0" width="142.2" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="359.4" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">C1</text>
+  </g>
+  <g>
+    <title>Task C2 [5.0 -> 9.0] (d=4.0)</title>
+    <rect x="430.6" y="68.0" width="284.4" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="572.8" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">C2</text>
+  </g>
+  <g>
+    <title>Task A2 [6.0 -> 9.0] (d=3.0)</title>
+    <rect x="501.7" y="126.0" width="213.3" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="608.3" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">A2</text>
+  </g>
+  <g transform="translate(75.0,223.0)">
+    <rect x="0" y="-8" width="12" height="12" rx="2" fill="#dc2626" />
+    <text x="18" y="2" font-size="10" fill="#1e293b">Critical Path Task</text>
+    <rect x="150" y="-8" width="12" height="12" rx="2" fill="#2563eb" />
+    <text x="168" y="2" font-size="10" fill="#1e293b">Standard Task</text>
+  </g>
+</svg>
+
+  </div>
+  <div class="svg-section">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="755" height="241" viewBox="0 0 755 241" style="background:#ffffff; font-family:sans-serif;">
+  <text x="377.5" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#1e293b">Greedy (Critical Path Policy)</text>
+  <text x="377.5" y="46" text-anchor="middle" font-size="11" fill="#64748b">Makespan: 10.0 | Utilization: 90.0% | Proven Optimal: No</text>
+  <text x="63.0" y="90.0" text-anchor="end" font-size="12" font-weight="bold" fill="#334155">W1</text>
+  <rect x="75.0" y="65.0" width="640.0" height="42.0" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="63.0" y="148.0" text-anchor="end" font-size="12" font-weight="bold" fill="#334155">W2</text>
+  <rect x="75.0" y="123.0" width="640.0" height="42.0" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="75.0" y1="65.0" x2="75.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="75.0" y1="185.0" x2="75.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="75.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">0.0</text>
+  <line x1="139.0" y1="65.0" x2="139.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="139.0" y1="185.0" x2="139.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="139.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">1.0</text>
+  <line x1="203.0" y1="65.0" x2="203.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="203.0" y1="185.0" x2="203.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="203.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">2.0</text>
+  <line x1="267.0" y1="65.0" x2="267.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="267.0" y1="185.0" x2="267.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="267.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">3.0</text>
+  <line x1="331.0" y1="65.0" x2="331.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="331.0" y1="185.0" x2="331.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="331.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">4.0</text>
+  <line x1="395.0" y1="65.0" x2="395.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="395.0" y1="185.0" x2="395.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="395.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">5.0</text>
+  <line x1="459.0" y1="65.0" x2="459.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="459.0" y1="185.0" x2="459.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="459.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">6.0</text>
+  <line x1="523.0" y1="65.0" x2="523.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="523.0" y1="185.0" x2="523.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="523.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">7.0</text>
+  <line x1="587.0" y1="65.0" x2="587.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="587.0" y1="185.0" x2="587.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="587.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">8.0</text>
+  <line x1="651.0" y1="65.0" x2="651.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="651.0" y1="185.0" x2="651.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="651.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">9.0</text>
+  <line x1="715.0" y1="65.0" x2="715.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="715.0" y1="185.0" x2="715.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="715.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">10.0</text>
+  <g>
+    <title>Task A1 [0.0 -> 3.0] (d=3.0)</title>
+    <rect x="75.0" y="68.0" width="192.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="171.0" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">A1</text>
+  </g>
+  <g>
+    <title>Task B1 [0.0 -> 2.0] (d=2.0)</title>
+    <rect x="75.0" y="126.0" width="128.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="139.0" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">B1</text>
+  </g>
+  <g>
+    <title>Task C1 [2.0 -> 4.0] (d=2.0)</title>
+    <rect x="203.0" y="126.0" width="128.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="267.0" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">C1</text>
+  </g>
+  <g>
+    <title>Task B2 [3.0 -> 7.0] (d=4.0)</title>
+    <rect x="267.0" y="68.0" width="256.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="395.0" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">B2</text>
+  </g>
+  <g>
+    <title>Task C2 [4.0 -> 8.0] (d=4.0)</title>
+    <rect x="331.0" y="126.0" width="256.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="459.0" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">C2</text>
+  </g>
+  <g>
+    <title>Task A2 [7.0 -> 10.0] (d=3.0)</title>
+    <rect x="523.0" y="68.0" width="192.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="619.0" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">A2</text>
+  </g>
+  <g transform="translate(75.0,223.0)">
+    <rect x="0" y="-8" width="12" height="12" rx="2" fill="#dc2626" />
+    <text x="18" y="2" font-size="10" fill="#1e293b">Critical Path Task</text>
+    <rect x="150" y="-8" width="12" height="12" rx="2" fill="#2563eb" />
+    <text x="168" y="2" font-size="10" fill="#1e293b">Standard Task</text>
+  </g>
+</svg>
+
+  </div>
+  <div class="svg-section">
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="755" height="241" viewBox="0 0 755 241" style="background:#ffffff; font-family:sans-serif;">
+  <text x="377.5" y="28" text-anchor="middle" font-size="15" font-weight="bold" fill="#1e293b">Greedy (Longest Processing Time Policy)</text>
+  <text x="377.5" y="46" text-anchor="middle" font-size="11" fill="#64748b">Makespan: 12.0 | Utilization: 75.0% | Proven Optimal: No</text>
+  <text x="63.0" y="90.0" text-anchor="end" font-size="12" font-weight="bold" fill="#334155">W1</text>
+  <rect x="75.0" y="65.0" width="640.0" height="42.0" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="63.0" y="148.0" text-anchor="end" font-size="12" font-weight="bold" fill="#334155">W2</text>
+  <rect x="75.0" y="123.0" width="640.0" height="42.0" rx="4" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="75.0" y1="65.0" x2="75.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="75.0" y1="185.0" x2="75.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="75.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">0.0</text>
+  <line x1="181.7" y1="65.0" x2="181.7" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="181.7" y1="185.0" x2="181.7" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="181.7" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">2.0</text>
+  <line x1="288.3" y1="65.0" x2="288.3" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="288.3" y1="185.0" x2="288.3" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="288.3" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">4.0</text>
+  <line x1="395.0" y1="65.0" x2="395.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="395.0" y1="185.0" x2="395.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="395.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">6.0</text>
+  <line x1="501.7" y1="65.0" x2="501.7" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="501.7" y1="185.0" x2="501.7" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="501.7" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">8.0</text>
+  <line x1="608.3" y1="65.0" x2="608.3" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="608.3" y1="185.0" x2="608.3" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="608.3" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">10.0</text>
+  <line x1="715.0" y1="65.0" x2="715.0" y2="185.0" stroke="#e2e8f0" stroke-dasharray="2,2" />
+  <line x1="715.0" y1="185.0" x2="715.0" y2="190.0" stroke="#64748b" stroke-width="1" />
+  <text x="715.0" y="203.0" text-anchor="middle" font-size="10" fill="#64748b">12.0</text>
+  <g>
+    <title>Task A1 [0.0 -> 3.0] (d=3.0)</title>
+    <rect x="75.0" y="68.0" width="160.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="155.0" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">A1</text>
+  </g>
+  <g>
+    <title>Task B1 [0.0 -> 2.0] (d=2.0)</title>
+    <rect x="75.0" y="126.0" width="106.7" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="128.3" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">B1</text>
+  </g>
+  <g>
+    <title>Task B2 [2.0 -> 6.0] (d=4.0)</title>
+    <rect x="181.7" y="126.0" width="213.3" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="288.3" y="148.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">B2</text>
+  </g>
+  <g>
+    <title>Task A2 [3.0 -> 6.0] (d=3.0)</title>
+    <rect x="235.0" y="68.0" width="160.0" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="315.0" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">A2</text>
+  </g>
+  <g>
+    <title>Task C1 [6.0 -> 8.0] (d=2.0)</title>
+    <rect x="395.0" y="68.0" width="106.7" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="448.3" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">C1</text>
+  </g>
+  <g>
+    <title>Task C2 [8.0 -> 12.0] (d=4.0)</title>
+    <rect x="501.7" y="68.0" width="213.3" height="36.0" rx="4" fill="#dc2626" stroke="#b91c1c" stroke-width="1.5" />
+    <text x="608.3" y="90.0" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">C2</text>
+  </g>
+  <g transform="translate(75.0,223.0)">
+    <rect x="0" y="-8" width="12" height="12" rx="2" fill="#dc2626" />
+    <text x="18" y="2" font-size="10" fill="#1e293b">Critical Path Task</text>
+    <rect x="150" y="-8" width="12" height="12" rx="2" fill="#2563eb" />
+    <text x="168" y="2" font-size="10" fill="#1e293b">Standard Task</text>
+  </g>
+</svg>
+
+  </div>
+</div>
+</body>
+</html>

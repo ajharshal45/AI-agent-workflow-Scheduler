@@ -208,7 +208,7 @@ export default function WorkflowBuilderView({
             </thead>
             <tbody>
               {workflow?.tasks?.map((task, idx) => (
-                <tr key={task.task_id || idx}>
+                <tr key={idx}>
                   <td>
                     <input
                       type="text"

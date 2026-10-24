@@ -1,0 +1,53 @@
+# build.ps1 - Compiles all C++17 targets without requiring make
+
+$gpp = "g++"
+if (Get-Command "x86_64-w64-mingw32-g++.exe" -ErrorAction SilentlyContinue) {
+    $gpp = "x86_64-w64-mingw32-g++.exe"
+}
+
+$core = @(
+    "src/dag.cpp",
+    "src/validator.cpp",
+    "src/cycle_detect.cpp",
+    "src/topo_sort.cpp",
+    "src/critical_path.cpp",
+    "src/greedy.cpp",
+    "src/backtrack.cpp",
+    "src/bnb.cpp",
+    "src/json_reader.cpp",
+    "src/random_dag.cpp",
+    "src/benchmark.cpp",
+    "src/visuals.cpp"
+)
+
+Write-Host "=================================================" -ForegroundColor Cyan
+Write-Host "   Compiling C++17 AI Agent Workflow Scheduler   " -ForegroundColor Cyan
+Write-Host "=================================================" -ForegroundColor Cyan
+
+Write-Host "[1/3] Building scheduler.exe (CLI)..." -ForegroundColor Yellow
+& $gpp -std=c++17 -O2 -Wall -Wextra -Iinclude -o scheduler.exe $core src/main.cpp
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Failed to build scheduler.exe" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "[2/3] Building test_runner.exe (Tests)..." -ForegroundColor Yellow
+& $gpp -std=c++17 -O2 -Wall -Wextra -Iinclude -o test_runner.exe $core tests/test_main.cpp
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Failed to build test_runner.exe" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "[3/3] Building scheduler_server.exe (HTTP Backend)..." -ForegroundColor Yellow
+& $gpp -std=c++17 -O2 -Wall -Wextra -Iinclude -Ithird_party -o scheduler_server.exe $core src/server.cpp -lws2_32 -lmswsock -lcrypt32
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Failed to build scheduler_server.exe" -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "=================================================" -ForegroundColor Green
+Write-Host "   SUCCESS: All 3 binaries built cleanly!        " -ForegroundColor Green
+Write-Host "   - scheduler.exe        (CLI)                  " -ForegroundColor Green
+Write-Host "   - test_runner.exe      (Unit & Integration)   " -ForegroundColor Green
+Write-Host "   - scheduler_server.exe (HTTP Backend API)     " -ForegroundColor Green
+Write-Host "=================================================" -ForegroundColor Green

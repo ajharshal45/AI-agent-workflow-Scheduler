@@ -1,0 +1,61 @@
+{
+  "workflow_id": "graham_anomaly_01",
+  "name": "Graham's 1966 List Scheduling Anomaly",
+  "number_of_workers": 3,
+  "tasks": [
+    {
+      "task_id": "T1",
+      "name": "Task 1",
+      "duration": 3.0,
+      "dependencies": []
+    },
+    {
+      "task_id": "T2",
+      "name": "Task 2",
+      "duration": 2.0,
+      "dependencies": []
+    },
+    {
+      "task_id": "T3",
+      "name": "Task 3",
+      "duration": 2.0,
+      "dependencies": []
+    },
+    {
+      "task_id": "T4",
+      "name": "Task 4",
+      "duration": 2.0,
+      "dependencies": []
+    },
+    {
+      "task_id": "T5",
+      "name": "Task 5",
+      "duration": 4.0,
+      "dependencies": ["T4"]
+    },
+    {
+      "task_id": "T6",
+      "name": "Task 6",
+      "duration": 4.0,
+      "dependencies": ["T4"]
+    },
+    {
+      "task_id": "T7",
+      "name": "Task 7",
+      "duration": 4.0,
+      "dependencies": ["T4"]
+    },
+    {
+      "task_id": "T8",
+      "name": "Task 8",
+      "duration": 4.0,
+      "dependencies": ["T4"]
+    },
+    {
+      "task_id": "T9",
+      "name": "Task 9",
+      "duration": 9.0,
+      "dependencies": ["T1"]
+    }
+  ]
+}

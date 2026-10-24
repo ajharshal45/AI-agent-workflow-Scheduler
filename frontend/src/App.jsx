@@ -70,7 +70,7 @@ export default function App() {
       } catch (err) {
         if (!isMounted) return;
         setIsBackendOnline(false);
-        setGlobalError('Could not connect to FastAPI backend at http://127.0.0.1:8000. Start the backend with: python -m uvicorn backend.main:app');
+        setGlobalError('Could not connect to C++ scheduler server at http://127.0.0.1:8000. Start the server with: ./scheduler_server');
       }
     }
 
@@ -243,9 +243,10 @@ export default function App() {
         {activeTab === 'builder' && (
           <WorkflowBuilderView
             workflow={workflow}
-            setWorkflow={(newWf) => {
-              setWorkflow(newWf);
-              refreshWorkflowAlgorithms(newWf);
+            setWorkflow={(update) => {
+              const next = typeof update === 'function' ? update(workflow) : update;
+              setWorkflow(next);
+              refreshWorkflowAlgorithms(next);
             }}
             validation={validation}
             onValidate={handleValidate}

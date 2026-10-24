@@ -1,270 +1,204 @@
-# AI Agent Workflow Scheduler
+# AI Agent Workflow Scheduler (Pure C++17 Engine + React UI)
 
-> **3rd Year Design and Analysis of Algorithms (DAA) Capstone Project**  
-> **Comprehensive Multi-Worker Scheduling Engine: Graph DAG Engine, Kahn's Topological Sort, Dynamic Programming Critical Path Analysis, Event-Driven Greedy List Scheduling, Exact Backtracking, and Branch & Bound with Lower-Bound Pruning.**
-
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-2.0.0-emerald.svg)](https://fastapi.tiangolo.com)
-[![Pytest](https://img.shields.io/badge/Tests-36%20Passing-brightgreen.svg)](https://pytest.org)
-[![React](https://img.shields.io/badge/React-19%20%7C%20Vite-indigo.svg)](https://vitejs.dev)
-[![License](https://img.shields.io/badge/License-Academic%20DAA-violet.svg)](#)
-
----
-
-## 1. Project Overview & Problem Statement
-
-Modern autonomous multi-agent pipelines (such as web research agents, code generation assistants, data preprocessors, and review bots) execute interconnected task DAGs. Determining an optimal execution schedule across a finite pool of agent workers is a fundamental problem in the **Design and Analysis of Algorithms (DAA)**.
-
-In Graham's scheduling taxonomy, this problem is classified as:
-
-$$\mathbf{P \mid prec \mid C_{\max}}$$
-
-Given:
-1. A set of tasks $V$ with strictly positive execution durations $d(v) > 0$.
-2. Precedence dependencies $E$ represented as a Directed Acyclic Graph (DAG) $G = (V, E)$.
-3. A finite number of identical parallel execution workers $W \ge 1$.
-
-**Project Objective:**
-- Validate graph structure and detect directed cycles in $O(V + E)$ time.
-- Compute topological execution orders using Kahn's algorithm in $O(V + E)$ time.
-- Calculate the precedence lower bound (Earliest/Latest Start/Finish, Slack, Critical Path) using Dynamic Programming forward/reverse passes.
-- Schedule tasks across $W$ workers using an event-driven Greedy List Scheduler with priority min-heaps.
-- Solve small-to-medium workflows to mathematical optimality using Exact Backtracking over the active schedule space.
-- Accelerate exact search using Branch & Bound with mathematically valid precedence and workload lower-bound pruning.
-- Empirically demonstrate Graham's List Scheduling Anomaly (where Greedy produces suboptimal makespans compared to Branch & Bound).
-- Provide an interactive, responsive React + Vite web dashboard and automated scalability benchmark lab.
-
----
-
-## 2. Key Algorithmic Implementations
-
-### A. Graph Invariant Validation & Cycle Detection
-- **Adjacency & Indegree Engine:** Maintains forward and reverse edge lists for $O(1)$ queries.
-- **DFS 3-State Cycle Detection:** Uses vertex coloring (`WHITE = 0`, `GRAY = 1`, `BLACK = 2`) to identify back-edges in $O(V + E)$ time and $O(V)$ stack space.
-- **Kahn's Topological Sort:** Queue-based in-degree reduction algorithm in $O(V + E)$ time.
-
-### B. Dynamic Programming Critical Path Method (CPM)
-- **Forward Pass:** Computes Earliest Start ($\text{ES}$) and Earliest Finish ($\text{EF}$):
-  $$\text{ES}(u) = \max_{p \in \text{preds}(u)} \text{EF}(p), \quad \text{EF}(u) = \text{ES}(u) + d(u)$$
-- **Reverse Pass:** Computes Latest Finish ($\text{LF}$) and Latest Start ($\text{LS}$):
-  $$\text{LF}(u) = \min_{s \in \text{succs}(u)} \text{LS}(s), \quad \text{LS}(u) = \text{LF}(u) - d(u)$$
-- **Slack & Bottleneck Identification:** $\text{Slack}(u) = \text{LS}(u) - \text{ES}(u)$. Tasks with zero slack lie on the Critical Path.
-- **Precedence Lower Bound:** Minimal completion time assuming unlimited workers ($W \to \infty$).
-
-### C. Event-Driven Greedy List Scheduler
-- Clock advances directly to the next earliest task completion event ($t_{\text{next}}$) rather than arbitrary discretization steps.
-- Handles simultaneous task completions in batch.
-- Priority queue implemented using Python's `heapq` supporting:
-  - `CRITICAL_PATH`: Bottom-level $b(u) = d(u) + \max_{v \in \text{succs}} b(v)$ descending, then slack ascending.
-  - `LPT`: Longest Processing Time first.
-  - `SPT`: Shortest Processing Time first.
-  - `FIFO`: Strict topological order.
-  - Deterministic tie-breaking by `task_id` ascending.
-- Records per-worker busy time, idle intervals, and utilization rate $\frac{\sum d(v)}{W \cdot C_{\max}}$.
-
-### D. Exact Backtracking Scheduler
-- Explores the space of active schedules (Giffler & Thompson 1960).
-- Branches over valid task-to-worker assignments and non-delay wait decisions.
-- Eliminates identical worker permutations by assigning to the canonical lowest-indexed idle worker.
-- Enforces strict search limits (`max_states`, `time_limit_sec`) and reports proof status honestly.
-
-### E. Branch & Bound with Lower-Bound Pruning
-- Warm-starts incumbent feasible solution using Greedy List Scheduling.
-- Implements two mathematically valid lower bounds at each state:
-  1. **Precedence Lower Bound ($LB_{\text{prec}}$):** Chain projection of running and unstarted tasks via bottom-levels.
-  2. **Workload / Capacity Lower Bound ($LB_{\text{workload}}$):** Total committed and remaining duration divided by $W$.
-- Prunes any branch where $\max(LB_{\text{prec}}, LB_{\text{workload}}) \ge \text{Incumbent}$.
-
----
-
-## 3. Important Theoretical Distinction
+A high-performance implementation of the identical parallel machine scheduling problem with precedence constraints ($\mathbf{P \mid prec \mid C_{\max}}$). Built for the **Design and Analysis of Algorithms (DAA)** curriculum.
 
 > [!IMPORTANT]
-> **Precedence Lower Bound vs Limited-Worker Makespan:**  
-> The Critical Path duration represents the theoretical completion time under **unlimited workers** ($W \to \infty$).  
-> Under finite workers $W$, optimal makespan is bounded by:  
-> $$C_{\max}^* \ge \max \left( \text{Critical\_Path\_Duration}, \left\lceil \frac{\sum_{v \in V} d(v)}{W} \right\rceil \right)$$
+> **Zero External Algorithm Libraries:** All graph algorithms, dynamic programming traversals, greedy list schedulers, exact state-space backtracking, and branch-and-bound pruning solvers are **100% hand-crafted in pure C++17** using only standard library data structures. Third-party single-header libraries are vendored into `third_party/` and used **ONLY** for HTTP networking (`cpp-httplib`) and JSON serialization (`nlohmann/json`). Python is no longer used at runtime.
 
 ---
 
-## 4. Graham's List Scheduling Anomaly Demonstration
+## 1. System Architecture
 
-In `sample_data/greedy_suboptimal.json` ($W = 2$ workers):
-- **Greedy List Scheduler (Critical Path Priority):** Produces makespan **$10.0$ time units**.
-- **Greedy List Scheduler (LPT Priority):** Produces makespan **$12.0$ time units**.
-- **Branch & Bound / Exact Backtracking:** Discovers the global optimal makespan **$9.0$ time units** (100% worker utilization, 0 idle time).
+```mermaid
+flowchart LR
+    subgraph UI ["Frontend (React 19 + Vite)"]
+        Dashboard["Dashboard & Builder"]
+        DAGView["DAG & CPM Explorer"]
+        Gantt["Worker Gantt Timeline"]
+        Comp["Algorithm Comparison & Graham Anomaly"]
+        BenchUI["Scalability Benchmark Lab"]
+    end
 
-This mathematically demonstrates Graham's List Scheduling anomaly: greedy local heuristic decisions do not guarantee global optimality. Branch & Bound pruned 25 subtrees, evaluating only 56 states compared to 4,603 states in exhaustive Backtracking (an 82x reduction).
+    subgraph HTTP ["HTTP REST API (Port 8000)"]
+        Svr["scheduler_server (cpp-httplib + nlohmann/json)"]
+    end
 
----
+    subgraph CPP ["Hand-Written Pure C++17 Algorithm Engine"]
+        DAG["DAG Graph Engine (src/dag.cpp)"]
+        Cycle["DFS 3-Color Cycle Detector (src/cycle_detect.cpp)"]
+        Topo["Kahn's Topo Sort O(V+E) (src/topo_sort.cpp)"]
+        CPM["DP Critical Path & Bottom Levels (src/critical_path.cpp)"]
+        Greedy["Event-Driven List Scheduler (src/greedy.cpp)"]
+        Backtrack["Exact Backtracking & Intentional Idle (src/backtrack.cpp)"]
+        BnB["Branch & Bound with LB_prec & LB_work (src/bnb.cpp)"]
+    end
 
-## 5. System Architecture & Folder Structure
-
-```
-AI_Agent_Workflow_Scheduler/
-├── backend/
-│   ├── main.py                         # FastAPI REST API application & endpoints
-│   ├── models.py                       # Pydantic schemas (Tasks, Workflows, Schedules, Benchmarks)
-│   ├── demo.py                         # 10-Step comprehensive terminal demonstration script
-│   ├── requirements.txt                # Python backend dependencies
-│   ├── graph/
-│   │   ├── __init__.py
-│   │   ├── dag.py                      # Core DAG representation (adj list, pred list, indegrees)
-│   │   └── validator.py                # Structural validator & 3-state DFS cycle detector
-│   ├── algorithms/
-│   │   ├── __init__.py
-│   │   ├── topological_sort.py         # Kahn's Topological Sort O(V + E)
-│   │   ├── cycle_detection.py          # DFS 3-State Cycle Detection O(V + E)
-│   │   ├── critical_path.py            # DP Critical Path & Slack Analysis O(V + E)
-│   │   ├── greedy_scheduler.py         # Event-driven Greedy List Scheduler with priority heap
-│   │   ├── exact_backtracking.py       # Exhaustive active-schedule Backtracking solver
-│   │   ├── branch_and_bound.py         # Branch & Bound with precedence & workload lower bounds
-│   │   ├── comparison.py               # Multi-algorithm comparison service
-│   │   ├── random_dag.py               # Synthetic acyclic DAG generator with seed control
-│   │   └── benchmark.py                # Automated scalability benchmark runner
-│   └── tests/
-│       ├── __init__.py
-│       ├── test_validation.py          # Pytest: Duplicate IDs, missing deps, self-deps
-│       ├── test_cycle_detection.py     # Pytest: DFS cycle detection
-│       ├── test_topological.py         # Pytest: Kahn's algorithm
-│       ├── test_critical_path.py       # Pytest: DP forward/reverse passes & slack
-│       ├── test_greedy_scheduler.py    # Pytest: Greedy simulation & priority policies
-│       ├── test_exact_schedulers.py    # Pytest: Backtrack vs BnB, pruning, Graham anomaly
-│       ├── test_comparison_and_benchmarks.py # Pytest: Comparison, random DAGs, benchmarks
-│       ├── test_api.py                 # Pytest: Phase 1 REST endpoints
-│       └── test_scheduling_api.py      # Pytest: Scheduling, comparison, benchmark REST endpoints
-├── frontend/                           # React + Vite Interactive Web Application
-│   ├── src/
-│   │   ├── main.jsx                    # React entry point
-│   │   ├── App.jsx                     # Root application container & tab router
-│   │   ├── api.js                      # Backend REST API client
-│   │   ├── index.css                   # Obsidian dark theme & design system
-│   │   └── components/
-│   │       ├── Navbar.jsx              # Navigation header with backend status indicator
-│   │       ├── DashboardView.jsx       # KPI cards & execution summary
-│   │       ├── WorkflowBuilderView.jsx # Visual task editor, preset loader, JSON modal
-│   │       ├── DagExplorerView.jsx     # Interactive SVG DAG graph with rank layering
-│   │       ├── CriticalPathView.jsx    # DP table, slack analysis, mathematical formulas
-│   │       ├── GanttView.jsx           # Real worker timeline lanes (W1, W2) & task intervals
-│   │       ├── ComparisonView.jsx      # Side-by-side metrics table & makespan bars
-│   │       ├── BenchmarkView.jsx       # Empirical scalability lab with CSV/JSON export
-│   │       └── AboutAlgorithmsView.jsx # Academic reference, theorems & complexity proofs
-│   ├── package.json
-│   └── vite.config.js
-├── sample_data/
-│   ├── research_workflow.json          # Primary 5-task Research Agent workflow (CP = 30s)
-│   ├── chain_workflow.json             # Sequential pipeline chain
-│   ├── parallel_workflow.json          # Independent batch parallel tasks
-│   ├── diamond_workflow.json           # Classic diamond DAG
-│   ├── contention_workflow.json        # High worker contention fan-out
-│   ├── multiple_critical_paths.json    # DAG with multiple zero-slack paths
-│   ├── greedy_suboptimal.json          # Verified Graham anomaly instance (Greedy 10s vs BnB 9s)
-│   └── cyclic_workflow.json            # Cyclic graph for testing rejection
-├── docs/
-│   ├── ALGORITHMS.md                   # Full mathematical formulations & proofs
-│   ├── TESTING.md                      # Comprehensive test suite breakdown
-│   └── DEMO_GUIDE.md                   # Step-by-step evaluator demo & 10 viva Q&As
-└── README.md
+    UI <--> |"REST JSON (CORS enabled)"| HTTP
+    HTTP <--> CPP
 ```
 
 ---
 
-## 6. Installation & Setup Instructions
+## 2. Quick Start: How to Run the Project
 
-### Prerequisites
-- Python 3.10+ installed
-- Node.js 18+ and npm installed
+You do **not** need `make` installed. You can build and run on Windows directly with PowerShell or MinGW `g++`.
 
-### Step 1: Install Backend Dependencies
+### Step 1: Compile the C++ Binaries
+
+#### Option A: Using PowerShell (No `make` required)
+```powershell
+.\build.ps1
+```
+*(This automatically discovers `g++` and compiles `scheduler.exe`, `test_runner.exe`, and `scheduler_server.exe` with `-std=c++17 -O2 -Wall -Wextra`.)*
+
+#### Option B: Plain `g++` Command (Direct MinGW command)
+```powershell
+# Compile the HTTP Backend Server:
+g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -Ithird_party -o scheduler_server.exe src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp src/server.cpp -lws2_32 -lmswsock -lcrypt32
+
+# Compile the CLI Tool:
+g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -o scheduler.exe src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp src/main.cpp
+
+# Compile the Test Suite:
+g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -o test_runner.exe src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp tests/test_main.cpp
+```
+
+#### Option C: Using Make (if installed)
 ```bash
-pip install -r backend/requirements.txt
+make
 ```
 
-### Step 2: Install Frontend Dependencies
-```bash
+---
+
+### Step 2: Start the C++ HTTP Backend Server
+```powershell
+.\scheduler_server.exe
+```
+The native C++ backend will launch and listen on `http://127.0.0.1:8000`.
+
+---
+
+### Step 3: Run the React Frontend
+In a separate terminal window:
+```powershell
 cd frontend
 npm install
-cd ..
+npm run dev
+```
+Open **`http://localhost:5173`** in your browser. All tabs (Workflow Builder, DAG Explorer, Critical Path, Gantt, Comparison with Graham Anomaly panel, Benchmark Lab) are fully interactive and powered directly by the C++ engine!
+
+---
+
+### Step 4: Run Tests
+
+```powershell
+# Run the C++ Unit and Invariant Tests:
+.\test_runner.exe
+
+# Run the Automated HTTP API Smoke Tests:
+powershell.exe -ExecutionPolicy Bypass -File .\tests\api_smoke.ps1
 ```
 
 ---
 
-## 7. Running the Project
+## 3. REST API Endpoint Contract
 
-### Option A: Run the Complete Terminal CLI Demonstration
-```bash
-python backend/demo.py
-```
+All endpoints mirror the API specification with full CORS support:
 
-### Option B: Run Automated Pytest Suite (36 Tests)
-```bash
-python -m pytest backend/tests -v
-```
-
-### Option C: Start the Full-Stack Application
-1. **Start FastAPI Backend (Port 8000):**
-   ```bash
-   python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-   ```
-   Interactive Swagger documentation: 👉 **`http://127.0.0.1:8000/docs`**
-
-2. **Start React Frontend (Port 5173):**
-   ```bash
-   cd frontend
-   npm run dev
-   ```
-   Open in your browser: 👉 **`http://localhost:5173/`**
+| Method | Endpoint | Description | Request Body / Parameters | Response Structure |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/` | Health check & system metadata | None | `{"project": ..., "version": "2.0.0", "status": "operational"}` |
+| `POST` | `/workflow/validate` | Structural checks & cycle detection | Workflow JSON | `{"valid": bool, "message": str, "errors": []}` (400 on error) |
+| `POST` | `/workflow/topological-sort` | Kahn's Algorithm linear extension | Workflow JSON | `{"valid": bool, "topological_order": [...], "error": null}` |
+| `POST` | `/workflow/critical-path` | CPM forward/reverse DP passes | Workflow JSON | `{"project_duration": 30.0, "critical_path": [...], "task_metrics": {...}}` |
+| `POST` | `/schedule/greedy` | Event-driven list scheduling | `{"workflow": {...}, "priority_policy": "..."}` | `ScheduleResult` (makespan, Gantt tasks, worker utilization) |
+| `POST` | `/schedule/backtrack` | Exact search with state/time limits | `{"workflow": {...}, "max_states": 50000, "time_limit_sec": 5.0}` | `ScheduleResult` (`optimality_proven: bool`, states explored) |
+| `POST` | `/schedule/branch-and-bound` | Warm-started B&B with $LB_{\text{prec}}$ & $LB_{\text{work}}$ | `{"workflow": {...}, "max_states": 50000, "time_limit_sec": 5.0}` | `ScheduleResult` (`states_pruned`, `optimality_proven: true`) |
+| `POST` | `/schedule/compare` | Multi-algorithm comparative benchmark | `{"workflow": {...}}` | `ComparisonResult` (side-by-side metrics, gaps, analysis) |
+| `POST` | `/workflow/random` | Seeded synthetic acyclic DAG generator | `{"num_tasks": 8, "dependency_density": 0.3, ...}` | `Workflow` JSON |
+| `POST` | `/benchmark/run` | Automated scalability experiments | `{"task_counts": [...], "worker_counts": [...]}` | `BenchmarkResponse` (granular records, proven vs limit summary) |
+| `GET` | `/sample-workflows` | List sample workflow files in `sample_data/` | None | `{"samples": [{"filename": "research_workflow.json", ...}]}` |
+| `GET` | `/sample-workflows/{name}` | Fetch workflow preset by filename | Filename path param | `Workflow` JSON |
 
 ---
 
-## 8. REST API Reference
+## 4. Syllabus Mapping (DAA Course Units)
 
-| Method | Endpoint | Description | Request / Query |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/` | System health check & metadata | None |
-| `POST` | `/workflow/validate` | Validates DAG invariants & checks cycles | `Workflow` |
-| `POST` | `/workflow/topological-sort` | Computes Kahn's topological sort | `Workflow` |
-| `POST` | `/workflow/critical-path` | Dynamic Programming Critical Path & Slack | `Workflow` |
-| `POST` | `/schedule/greedy` | Event-driven Greedy List Scheduling | `ScheduleRequest` |
-| `POST` | `/schedule/backtrack` | Exact Backtracking Scheduler | `ScheduleRequest` |
-| `POST` | `/schedule/branch-and-bound` | Branch & Bound with Lower-Bound Pruning | `ScheduleRequest` |
-| `POST` | `/schedule/compare` | Multi-algorithm comparative evaluation | `ScheduleRequest` |
-| `POST` | `/workflow/random` | Generates synthetic reproducible DAG | `RandomWorkflowRequest` |
-| `POST` | `/benchmark/run` | Executes automated benchmark suite | `BenchmarkRequest` |
-| `GET` | `/sample-workflows` | Lists available sample workflow files | None |
-| `GET` | `/sample-workflows/{name}` | Loads specific sample workflow JSON | Filename path param |
+| DAA Syllabus Unit | Topics & Algorithms Implemented | Pure C++ Implementation |
+| :--- | :--- | :--- |
+| **Unit I: Graph Traversal & Acyclicity** | DFS 3-Coloring Cycle Detection ($O(V+E)$), Kahn's In-Degree Topological Sort ($O(V+E)$) | [`cycle_detect.cpp`](file:///src/cycle_detect.cpp), [`topo_sort.cpp`](file:///src/topo_sort.cpp) |
+| **Unit II: Dynamic Programming** | Forward/Reverse CPM Passes (ES, EF, LS, LF, Slack), $O(V+E)$ Critical Path & Bottom-Level Reconstructor | [`critical_path.cpp`](file:///src/critical_path.cpp) |
+| **Unit III: Greedy Algorithms** | Event-Driven List Scheduler with Priority Queues (`CRITICAL_PATH`, `LPT`, `SPT`, `FIFO`, `LIST`) | [`greedy.cpp`](file:///src/greedy.cpp) |
+| **Unit IV: Backtracking** | Exhaustive State-Space Backtracking with Symmetrical Machine Reduction & Intentional Idle Branch | [`backtrack.cpp`](file:///src/backtrack.cpp) |
+| **Unit IV: Branch & Bound** | Warm-Started Exact Search with Precedence ($LB_{\text{prec}}$) and Workload ($LB_{\text{work}}$) Pruning | [`bnb.cpp`](file:///src/bnb.cpp) |
+| **Unit VI: NP-Hardness & Approximations** | $P \mid prec \mid C_{\max}$ Intractability (Ullman 1975), Graham's Bound $C \le \frac{\sum d}{m} + (1 - \frac{1}{m})CP$ | [`ALGORITHMS.md`](file:///ALGORITHMS.md), [`benchmark.cpp`](file:///src/benchmark.cpp) |
 
 ---
 
-## 9. Primary Demonstration Instance (Research Agent Workflow)
+## 5. Algorithmic Complexity Table
 
-Given `sample_data/research_workflow.json` with $W = 2$ workers:
-
-| Task ID | Task Name | Duration | ES | EF | LS | LF | Slack | Critical? |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **T1** | Search Web | 5.0 | 0.0 | 5.0 | 3.0 | 8.0 | 3.0 | No |
-| **T2** | Read Papers | 8.0 | 0.0 | 8.0 | 0.0 | 8.0 | 0.0 | **YES** |
-| **T3** | Analyze | 10.0 | 8.0 | 18.0 | 8.0 | 18.0 | 0.0 | **YES** |
-| **T4** | Generate Report | 7.0 | 18.0 | 25.0 | 18.0 | 25.0 | 0.0 | **YES** |
-| **T5** | Review | 5.0 | 25.0 | 30.0 | 25.0 | 30.0 | 0.0 | **YES** |
-
-- **Precedence Lower Bound:** `30.0` time units
-- **Critical Path:** `T2 (8s) -> T3 (10s) -> T4 (7s) -> T5 (5s)`
-- **Greedy Schedule:** $W_1: [T_2: 0 \to 8, T_3: 8 \to 18, T_4: 18 \to 25, T_5: 25 \to 30]$, $W_2: [T_1: 0 \to 5]$.
-- **Makespan:** `30.0` time units (Matches precedence lower bound, proven optimal).
+| Algorithm | Time Complexity | Space Complexity | Optimality Guarantee | Limitation / Real Behavior |
+| :--- | :--- | :--- | :--- | :--- |
+| **DFS Cycle Detection** | $O(V + E)$ | $O(V)$ | Exact | Returns full cycle sequence on detection |
+| **Kahn's Topo Sort** | $O(V + E)$ | $O(V)$ | Exact | Valid linear extension iff graph is acyclic |
+| **CPM Analysis** | $O(V + E)$ | $O(V)$ | Exact for $m \to \infty$ | **Lower bound only** for finite worker capacity $m$ |
+| **Greedy Scheduler** | $O((V + E) \log V)$ | $O(V + m)$ | $(2 - \frac{1}{m})$ approx | Fast heuristic; suboptimal on proven instances |
+| **Exact Backtrack** | Exponential in $V$ | $O(V)$ stack | Exact Global Minimum | Combinatorial explosion; requires timeout/state limits |
+| **Branch & Bound** | Exponential in $V$ | $O(V)$ stack | Exact Global Minimum | Warm-started; prunes **$94\% - 98\%$** of states |
 
 ---
 
-## 10. Completed Features Checklist
+## 6. Verified Experimental Results
 
-- [x] **Phase A — Audit & Invariant Verification:** Verified all Phase 1 algorithms; fixed duplicate IDs, self-dependencies, durations, and cycle detection.
-- [x] **Phase B — Event-Driven Greedy List Scheduler:** Configurable priority queue (Critical Path, LPT, SPT, FIFO), non-overlapping worker execution, simultaneous completion handling, deadlock detection.
-- [x] **Phase C — Exact Backtracking:** Active-schedule search space, canonical worker assignment, configurable search limits, honest proof status reporting.
-- [x] **Phase D — Branch & Bound with Lower Bounds:** Precedence chain lower bound ($LB_{\text{prec}}$), workload capacity bound ($LB_{\text{workload}}$), warm-start incumbent, aggressive subtree pruning.
-- [x] **Phase E — Multi-Algorithm Comparison Service:** Side-by-side metrics, makespan bars, optimality gap analysis, Graham's anomaly evaluation.
-- [x] **Phase F — FastAPI REST Integration:** 12 clean REST endpoints with Pydantic schemas, validation error handling, and Swagger UI docs.
-- [x] **Phase G — React + Vite Web Application:** 8 interactive views (Dashboard, Builder, DAG Explorer, Critical Path, Gantt Timeline, Comparison, Benchmark Lab, About DAA Reference).
-- [x] **Phase H — Sample Workflows Catalog:** 8 sample DAGs covering chains, parallel batches, worker contention, diamonds, multiple critical paths, cyclic error tests, and verified Graham anomaly.
-- [x] **Phase I — Comprehensive Test Suite:** 36 automated `pytest` tests passing with 100% verification.
-- [x] **Phase J — Academic Documentation:** Complete README, `docs/ALGORITHMS.md`, `docs/TESTING.md`, `docs/DEMO_GUIDE.md` with 10 viva questions and answers.
-- [x] **Phase K — Packaging & Integration:** Clean ZIP packaging script excluding virtual environments, dependencies, secrets, and caches.
+All numbers below were measured directly from native execution:
+
+### 1. Research Workflow (`sample_data/research_workflow.json`, $m=2$)
+- **CPM Project Duration:** $30.0$
+- **Critical Path:** `T2 -> T3 -> T4 -> T5` (Length: $8 + 10 + 7 + 5 = 30.0$)
+- **Task T1 Slack:** $3.0$ ($\text{ES}=0, \text{EF}=5, \text{LS}=3, \text{LF}=8$)
+- **Proven Optimal Makespan:** $30.0$ on 2 workers (Worker utilization: $58.33\%$)
+
+### 2. Greedy Suboptimal Instance (`sample_data/greedy_suboptimal.json`, $m=2$)
+- **Tasks:** 6 tasks forming 3 chains of length 6: $A_1(3) \to A_2(3)$, $B_1(2) \to B_2(4)$, $C_1(2) \to C_2(4)$.
+- **Greedy (Critical Path):** Makespan = **$10.0$**
+- **Greedy (LPT):** Makespan = **$12.0$**
+- **Branch and Bound (Optimal):** Makespan = **$9.0$** (Proven Optimal)
+- **Real Trace Execution:**
+  - At $t=0$: W1 takes $A_1$ ($0..3$), W2 takes $B_1$ ($0..2$).
+  - At $t=2$: $B_1$ finishes on W2; greedy starts $C_1$ ($d=2$) on W2 ($2..4$).
+  - At $t=3$: $A_1$ finishes on W1. Ready tasks are $A_2$ ($d=3$, bottom-level 3) and $B_2$ ($d=4$, bottom-level 4). Greedy (CP) picks $B_2$ over $A_2$ because $B_2$ has a longer remaining path ($b=4 > b=3$). W1 runs $B_2$ ($3..7$).
+  - At $t=4$: $C_1$ finishes on W2; W2 starts $C_2$ ($4..8$).
+  - At $t=7$: $B_2$ finishes on W1. $A_2$ finally starts on W1 ($7..10$), finishing at 10.
+  - At $t=8$: $C_2$ finishes on W2. W2 is forced to idle from $t=8$ to $10$. Total makespan = $10.0$.
+- **Optimal Schedule:**
+  - W1 executes $B_1(2) \to B_2(4) \to A_2(3)$ (timestamps: $0..2$, $2..6$, $6..9$).
+  - W2 executes $A_1(3) \to C_1(2) \to C_2(4)$ (timestamps: $0..3$, $3..5$, $5..9$).
+  - Makespan = **$9.0$**, achieving 100% worker utilization with 0 idle time!
+
+### 3. Real Graham (1966) List Scheduling Anomaly (`sample_data/graham_anomaly.json`)
+- **Tasks:** $T_1..T_9$ with durations $3, 2, 2, 2, 4, 4, 4, 4, 9$; edges $T_1 \to T_9$ and $T_4 \to \{T_5, T_6, T_7, T_8\}$; policy `LIST` (input order).
+- **Execution with $m = 3$ workers:** Makespan = **$12.0$**
+- **Execution with $m = 4$ workers:** Makespan = **$15.0$**
+- **Outcome:** Adding a worker **increased** the schedule duration from 12 to 15! With 4 workers, $T_4$ finishes early at $t=2$, releasing $T_5..T_8$. Worker 1 takes $T_8$ at $t=3$ because it precedes $T_9$ in the list, locking all workers and delaying bottleneck task $T_9$ ($d=9$) until $t=6$.
+
+### 4. Benchmark Scalability & Pruning ($840$ instances)
+- **Total Problem Instances Evaluated:** $840$
+- **Total Proven Optimal by B&B:** $780$ ($92.86\%$)
+- **Instances Reaching Search/Time Limit:** $60$ ($7.14\%$, strictly reported as `SEARCH_LIMIT_REACHED` / `TIME_LIMIT_REACHED`)
+- **Greedy Suboptimal Instances (on proven-optimal instances):** $101$ of $780$ ($12.95\%$)
+  - $|V| = 4$: $1$ of $120$ ($0.8\%$)
+  - $|V| = 6$: $9$ of $120$ ($7.5\%$)
+  - $|V| = 8$: $21$ of $120$ ($17.5\%$)
+  - $|V| = 10$: $27$ of $115$ ($23.5\%$)
+  - $|V| = 12$: $14$ of $106$ ($13.2\%$)
+  - $|V| = 14$: $20$ of $107$ ($18.7\%$)
+  - $|V| = 16$: $9$ of $92$ ($9.8\%$)
+- **Graham Bound Violations:** **$0$** ($C_{\text{greedy}} \le \frac{\sum d}{m} + (1 - \frac{1}{m})CP$ holds on $100\%$ of runs)
+- **B&B Search Space Pruning (on proven-optimal instances):**
+  - $|V| = 4$: $97.0\%$ states pruned (Mean BT: 178.7 vs B&B: 5.3)
+  - $|V| = 6$: $98.3\%$ states pruned (Mean BT: 6,886.1 vs B&B: 114.5)
+  - $|V| = 8$: $94.7\%$ states pruned (Mean BT: 15,189.7 vs B&B: 802.9)
+  - $|V| = 10$: $94.1\%$ states pruned (Mean BT: 19,183.5 vs B&B: 1,123.3)
+  - $|V| = 12$: $95.6\%$ states pruned (Mean BT: 20,896.7 vs B&B: 924.9)
+  - $|V| = 14$: $97.3\%$ states pruned (Mean BT: 23,084.9 vs B&B: 614.6)
+  - $|V| = 16$: $97.5\%$ states pruned (Mean BT: 21,527.7 vs B&B: 540.2)

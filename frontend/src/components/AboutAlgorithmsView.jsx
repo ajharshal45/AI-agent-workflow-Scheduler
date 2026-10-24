@@ -88,7 +88,7 @@ export default function AboutAlgorithmsView() {
             Under Graham's notation, our problem is denoted <strong>P | prec | Cmax</strong> (identical parallel machines with arbitrary precedence constraints to minimize makespan).
           </p>
           <p>
-            <strong>NP-Hardness:</strong> J.D. Ullman (1975) proved that P | prec | Cmax is NP-hard in the strong sense, even for 2 machines with unit durations $P2 | prec, p_j = 1 | C_{max}$, or 2 machines with durations in &#123;1, 2&#125;. Hence, no polynomial-time exact algorithm exists unless P = NP.
+            <strong>NP-Hardness:</strong> J.D. Ullman (1975) proved that P | prec | Cmax is NP-hard in general: 2 machines with durations in &#123;1, 2&#125;, or arbitrary m with unit execution times. (Note: 2 machines with unit execution times P2 | prec, p_j = 1 | Cmax is solvable in polynomial time via the Coffman-Graham algorithm). Hence, no polynomial-time exact algorithm exists for the general problem unless P = NP.
           </p>
           <p>
             <strong>Graham's List Scheduling Heuristic (1966):</strong> Whenever a worker becomes idle, assign the highest-priority ready task. Graham proved the approximation ratio:
@@ -97,7 +97,10 @@ export default function AboutAlgorithmsView() {
             C_list &le; (2 - 1/m) &times; C_opt
           </div>
           <p>
-            <strong>Graham's Anomaly:</strong> Increasing worker count, shortening task durations, or relaxing precedence constraints can counterintuitively <em>increase</em> the greedy list schedule length!
+            <strong>Greedy is Not Optimal:</strong> Local priority decisions (such as picking a longer remaining path) can trap the scheduler into suboptimal interleavings (e.g. makespan 10 vs optimal 9 in <code>greedy_suboptimal.json</code>).
+          </p>
+          <p>
+            <strong>Graham's Anomaly:</strong> Increasing worker count (e.g. from m=3 to m=4 in <code>graham_anomaly.json</code>), shortening task durations, or relaxing precedence constraints can counterintuitively <em>increase</em> the list schedule makespan (e.g. from 12s to 15s)!
           </p>
         </div>
       </div>
