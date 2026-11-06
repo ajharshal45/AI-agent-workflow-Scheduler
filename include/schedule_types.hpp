@@ -16,6 +16,7 @@ struct ScheduledTask {
     double duration = 0.0;
     int execution_order = 0;
     bool is_critical = false;
+    bool uses_llm = false; // Carries LLM flag for Gantt rendering and verification
 };
 
 // Summary metrics per worker

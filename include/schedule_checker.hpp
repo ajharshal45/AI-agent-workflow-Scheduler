@@ -10,10 +10,16 @@
 #include <algorithm>
 #include <cmath>
 
-// Schedule validity checker verifying all physical and precedence constraints
+// Schedule validity checker verifying all physical, precedence, and LLM resource constraints
 class ScheduleChecker {
 public:
-    static bool verify(const DAG& dag, int num_workers, const ScheduleResult& sched, std::string& error_msg) {
+    static bool verify(
+        const DAG& dag,
+        int num_workers,
+        const ScheduleResult& sched,
+        std::string& error_msg,
+        std::optional<int> k_llm_slots = std::nullopt
+    ) {
         if (sched.status == "DEADLOCK_DETECTED" || !sched.error.empty()) {
             return false;
         }
@@ -109,7 +115,41 @@ public:
             }
         }
 
-        // 4. Makespan check
+        // 4. LLM Slot Constraint: At no point in time may more than K LLM tasks run simultaneously
+        if (k_llm_slots.has_value()) {
+            int k_max = k_llm_slots.value();
+            std::vector<double> time_points;
+            for (const auto& st : sched.tasks) {
+                const auto& t = dag.get_task(st.task_id);
+                if (t.uses_llm) {
+                    time_points.push_back(st.start_time);
+                    time_points.push_back(st.finish_time);
+                }
+            }
+            std::sort(time_points.begin(), time_points.end());
+
+            for (size_t i = 0; i < time_points.size(); ++i) {
+                double t_eval = time_points[i] + 1e-6; // Sample slightly inside the interval
+                int active_llm = 0;
+                for (const auto& st : sched.tasks) {
+                    const auto& t = dag.get_task(st.task_id);
+                    if (t.uses_llm) {
+                        if (st.start_time <= t_eval && t_eval < st.finish_time) {
+                            active_llm++;
+                        }
+                    }
+                }
+                if (active_llm > k_max) {
+                    error_msg = "LLM slot limit exceeded: at time ~" + std::to_string(time_points[i]) +
+                                ", " + std::to_string(active_llm) +
+                                " LLM tasks running simultaneously (limit K = " +
+                                std::to_string(k_max) + ").";
+                    return false;
+                }
+            }
+        }
+
+        // 5. Makespan check
         double max_finish = 0.0;
         for (const auto& st : sched.tasks) {
             if (st.finish_time > max_finish) {

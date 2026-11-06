@@ -10,6 +10,7 @@ struct ValidationResult {
     bool valid = true;
     std::string message;
     std::vector<std::string> errors;
+    std::vector<std::string> warnings; // Non-fatal warnings (e.g. K > W)
 };
 
 // Static semantic and structural validator for Workflows

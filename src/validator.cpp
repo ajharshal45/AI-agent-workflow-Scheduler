@@ -20,6 +20,21 @@ ValidationResult Validator::validate(const Workflow& workflow) {
                                 "). Must be at least 1.");
     }
 
+    // 2b. LLM slots check (if set, must be >= 1; warn if K > workers)
+    if (workflow.k_llm_slots.has_value()) {
+        int k = workflow.k_llm_slots.value();
+        if (k < 1) {
+            result.valid = false;
+            result.errors.push_back("Invalid k_llm_slots (" + std::to_string(k) +
+                                    "). When set, k_llm_slots must be an integer >= 1.");
+        } else if (k > workflow.number_of_workers) {
+            result.warnings.push_back("k_llm_slots (" + std::to_string(k) +
+                                      ") is greater than worker count (" +
+                                      std::to_string(workflow.number_of_workers) +
+                                      "); the LLM slot limit will not bind.");
+        }
+    }
+
     // 3. Duplicate task IDs check
     std::unordered_set<std::string> seen_ids;
     std::vector<std::string> duplicate_ids;
