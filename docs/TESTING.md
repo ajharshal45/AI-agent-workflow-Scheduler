@@ -48,16 +48,84 @@ python -m pytest backend/tests -v
 - Branch & Bound must explore $\le$ states than Backtracking on identical graphs.
 - Verified in `test_branch_and_bound_pruning_effectiveness`.
 
-### E. Graham's Anomaly (Greedy Suboptimality)
+### E. Greedy Suboptimality
 - On `sample_data/greedy_suboptimal.json` (2 workers):
   - Greedy (CP) produces $C_{\max} = 10.0$.
   - Branch & Bound achieves $C_{\max}^* = 9.0$ (100% worker utilization, 0 idle time).
-- Verified in `test_greedy_suboptimal_case_proven`.
+- Verified in `test_greedy_suboptimal_instance`.
 
-### F. Synthetic DAG Generation & Reproducibility
+### F. Graham's (1966) List Scheduling Anomalies (All 4 Favorable Changes)
+In list scheduling heuristics, 4 favorable changes can counterintuitively **increase** total makespan:
+1. **Adding Worker Capacity:**
+   - Command: `.\scheduler.exe run sample_data/graham_anomaly.json 3 LIST` &rarr; Makespan = **$12.0$s**
+   - Command: `.\scheduler.exe run sample_data/graham_anomaly.json 4 LIST` &rarr; Makespan = **$15.0$s** (+25% increase)
+   - B&B Command: `.\scheduler.exe compare sample_data/graham_anomaly.json 4` &rarr; Optimal Makespan = **$12.0$s** ($\le 12.0$s)
+2. **Shortening Task Durations (Durations - 1):**
+   - Command: `.\scheduler.exe run sample_data/graham_reduced_durations.json 3 LIST` &rarr; Makespan = **$13.0$s**
+   - B&B Command: `.\scheduler.exe compare sample_data/graham_reduced_durations.json 3` &rarr; Optimal Makespan = **$10.0$s** ($\le 12.0$s)
+3. **Removing Precedence Constraints (Edges out of T4 removed):**
+   - Command: `.\scheduler.exe run sample_data/graham_removed_edges.json 3 LIST` &rarr; Makespan = **$16.0$s**
+   - B&B Command: `.\scheduler.exe compare sample_data/graham_removed_edges.json 3` &rarr; Optimal Makespan = **$12.0$s** ($\le 12.0$s)
+4. **Permuting Dispatch List Order (T1, T2, T4, T5, T6, T3, T9, T7, T8):**
+   - Command: `.\scheduler.exe run sample_data/graham_reordered_list.json 3 LIST` &rarr; Makespan = **$14.0$s**
+   - B&B Command: `.\scheduler.exe compare sample_data/graham_reordered_list.json 3` &rarr; Optimal Makespan = **$12.0$s** ($\le 12.0$s)
+- Verified in `test_graham_anomaly` (all 4 cases).
+
+### G. Regression Guard for Known Makespans
+Guarantees deterministic schedule makespans across workers $m \in \{1, 2, 3, 4\}$:
+- **Diamond Workflow (`sample_data/diamond_workflow.json` under `CRITICAL_PATH`):**
+  - $m=1$: **$20.0$** | $m=2$: **$15.0$** | $m=3$: **$15.0$** | $m=4$: **$15.0$**
+  - CLI: `.\scheduler.exe run sample_data/diamond_workflow.json <m> CRITICAL_PATH`
+- **Contention Workflow (`sample_data/contention_workflow.json` under `CRITICAL_PATH`):**
+  - $m=1$: **$31.0$** | $m=2$: **$18.0$** | $m=3$: **$16.0$** | $m=4$: **$13.0$**
+  - CLI: `.\scheduler.exe run sample_data/contention_workflow.json <m> CRITICAL_PATH`
+- **Parallel Workflow (`sample_data/parallel_workflow.json` under `LPT`):**
+  - $m=1$: **$33.0$** | $m=2$: **$17.0$** | $m=3$: **$11.0$** | $m=4$: **$9.0$**
+  - CLI: `.\scheduler.exe run sample_data/parallel_workflow.json <m> LPT`
+- **Graham Anomaly Baseline (`sample_data/graham_anomaly.json` under `CRITICAL_PATH`):**
+  - $m=1$: **$34.0$** | $m=2$: **$18.0$** | $m=3$: **$12.0$** | $m=4$: **$12.0$**
+  - CLI: `.\scheduler.exe run sample_data/graham_anomaly.json <m> CRITICAL_PATH`
+- **Research Workflow (`sample_data/research_workflow.json` under `CRITICAL_PATH`):**
+  - $m=1$: **$35.0$** | $m=2$: **$30.0$** | $m=3$: **$30.0$** | $m=4$: **$30.0$**
+  - CLI: `.\scheduler.exe run sample_data/research_workflow.json <m> CRITICAL_PATH`
+- Verified in `test_regression_known_makespans`.
+
+### H. JSON Parser Null-Safety
+- Ensures missing or `null` JSON fields (e.g., `"priority": null`, `"name": null`, `"duration": null`) safely fall back to default values without throwing unhandled exceptions.
+- Verified in `test_json_null_handling`.
+
+### I. Synthetic DAG Generation & Reproducibility
 - Synthetic workflows generated with `generate_random_dag()` are guaranteed to be acyclic.
 - Fixed random seeds produce bit-for-bit identical task sets and edge graphs.
 - Verified in `test_random_dag_is_valid_dag` and `test_random_dag_seed_reproducibility`.
+
+---
+
+## 4. Manual Verification Commands
+
+### CLI Direct Execution:
+```powershell
+# Walkthrough demo generating SVG and HTML artifacts:
+.\scheduler.exe demo
+
+# Benchmark suite across 840 instances:
+.\scheduler.exe bench
+
+# Greedy Suboptimal comparison:
+.\scheduler.exe compare sample_data/greedy_suboptimal.json 2
+
+# Graham Anomalies (all 4 cases):
+.\scheduler.exe run sample_data/graham_anomaly.json 3 LIST
+.\scheduler.exe run sample_data/graham_anomaly.json 4 LIST
+.\scheduler.exe run sample_data/graham_reduced_durations.json 3 LIST
+.\scheduler.exe run sample_data/graham_removed_edges.json 3 LIST
+.\scheduler.exe run sample_data/graham_reordered_list.json 3 LIST
+```
+
+### Automated HTTP API Smoke Tests:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tests\api_smoke.ps1
+```
 
 ---
 

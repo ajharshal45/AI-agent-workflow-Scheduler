@@ -19,8 +19,9 @@ This runs the automated 10-step walkthrough covering:
 6. Dynamic Programming Forward & Reverse Passes (ES, EF, LS, LF, Slack)
 7. Event-Driven Greedy List Scheduling
 8. Branch & Bound Exact Optimization
-9. Graham's List Scheduling Anomaly Demonstration (Greedy 10.0 vs BnB Optimal 9.0)
-10. Scalability Benchmark Suite
+9. Greedy Suboptimality Demonstration (Greedy 10.0 vs BnB Optimal 9.0)
+10. Graham's (1966) List Scheduling Anomaly Laboratory (4 Favorable Perturbations)
+11. Scalability Benchmark Suite
 
 ### Option B: Interactive Full-Stack Web GUI
 ```bash
@@ -61,11 +62,19 @@ Point out the DP Critical Path results:
 - **Critical Path:** $T_2 \to T_3 \to T_4 \to T_5$ ($8 + 10 + 7 + 5 = 30$).
 - **$T_1$ Slack:** $3.0$ units ($ES = 0, EF = 5, LS = 3, LF = 8$).
 
-### Step 3: Demonstrate Graham's List Scheduling Anomaly
+### Step 3: Demonstrate Greedy Suboptimality
 Load `sample_data/greedy_suboptimal.json` and run Algorithm Comparison:
 - **Greedy List Scheduling (Critical Path priority)** yields $C_{\max} = 10.0$.
 - **Branch & Bound** discovers the provable global optimum $C_{\max}^* = 9.0$ with 100% worker utilization.
-- Explain: *"This demonstrates Graham's List Scheduling anomaly: a greedy local choice (choosing task $C_1$ with bottom-level 6 over $B_2$ with bottom-level 4 at $t = 2.0$) delays worker $W_1$ and causes a suboptimal schedule."*
+- Explain: *"This demonstrates greedy suboptimality: a greedy local choice (choosing task $C_1$ with bottom-level 6 over $B_2$ with bottom-level 4 at $t = 2.0$) delays worker $W_1$ and causes a suboptimal schedule."*
+
+### Step 3b: Demonstrate Graham's (1966) List Scheduling Anomalies
+Show that for list scheduling heuristics, 4 "favorable" changes can counterintuitively **increase** total makespan:
+1. **Adding Worker Capacity:** `sample_data/graham_anomaly.json` with $m=3$ yields $12.0$s; adding a 4th worker ($m=4$) worsens makespan to **$15.0$s**!
+2. **Shortening Durations:** `sample_data/graham_reduced_durations.json` (all durations shortened by 1) on $m=3$ worsens makespan from $12.0$s to **$13.0$s**!
+3. **Removing Precedence Constraints:** `sample_data/graham_removed_edges.json` (removing 4 dependency edges out of $T_4$) on $m=3$ worsens makespan to **$16.0$s**!
+4. **Permuting List Order:** `sample_data/graham_reordered_list.json` on $m=3$ worsens makespan to **$14.0$s**!
+In all 4 cases, Branch and Bound discovers the global optimum $\le 12.0$s.
 
 ### Step 4: Demonstrate Branch & Bound Pruning
 Compare states explored:
