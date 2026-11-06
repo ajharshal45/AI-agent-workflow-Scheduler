@@ -15,6 +15,7 @@
 #include "topo_sort.hpp"
 #include "critical_path.hpp"
 #include "greedy.hpp"
+#include "serial_sgs.hpp"
 #include "backtrack.hpp"
 #include "bnb.hpp"
 #include "random_dag.hpp"
@@ -61,6 +62,16 @@ Workflow parse_workflow(const json& j) {
     wf.number_of_workers = get_field<int>(j, "number_of_workers", 1);
     if (wf.number_of_workers < 1) wf.number_of_workers = 1;
 
+    if (j.contains("k_llm_slots") && !j["k_llm_slots"].is_null()) {
+        try {
+            wf.k_llm_slots = j["k_llm_slots"].get<int>();
+        } catch (...) {
+            wf.k_llm_slots = std::nullopt;
+        }
+    } else {
+        wf.k_llm_slots = std::nullopt;
+    }
+
     if (j.contains("tasks") && j["tasks"].is_array()) {
         int order = 0;
         for (const auto& item : j["tasks"]) {
@@ -71,6 +82,7 @@ Workflow parse_workflow(const json& j) {
             t.duration = get_field<double>(item, "duration", 1.0);
             t.priority = get_field<int>(item, "priority", 0);
             t.task_type = get_field<std::string>(item, "task_type", "default");
+            t.uses_llm = get_field<bool>(item, "uses_llm", false);
             t.input_order = order++;
             if (item.contains("dependencies") && item["dependencies"].is_array()) {
                 for (const auto& dep : item["dependencies"]) {
@@ -90,6 +102,11 @@ json workflow_to_json(const Workflow& wf) {
     j["workflow_id"] = wf.workflow_id;
     j["name"] = wf.name;
     j["number_of_workers"] = wf.number_of_workers;
+    if (wf.k_llm_slots.has_value()) {
+        j["k_llm_slots"] = wf.k_llm_slots.value();
+    } else {
+        j["k_llm_slots"] = nullptr;
+    }
     j["deadline"] = nullptr;
     j["optimization_mode"] = nullptr;
 
@@ -103,6 +120,7 @@ json workflow_to_json(const Workflow& wf) {
         tj["cost"] = nullptr;
         tj["priority"] = t.priority;
         tj["task_type"] = t.task_type;
+        tj["uses_llm"] = t.uses_llm;
         tasks_arr.push_back(tj);
     }
     j["tasks"] = tasks_arr;
@@ -142,13 +160,14 @@ json schedule_result_to_json(const ScheduleResult& res) {
         stj["duration"] = std::round(st.duration * 10000.0) / 10000.0;
         stj["execution_order"] = st.execution_order;
         stj["is_critical"] = st.is_critical;
+        stj["uses_llm"] = st.uses_llm;
         tasks_arr.push_back(stj);
     }
     j["tasks"] = tasks_arr;
     j["execution_order"] = res.execution_order;
 
     j["states_explored"] = res.states_explored;
-    j["states_pruned"] = (res.algorithm.find("Greedy") != std::string::npos) ? json(nullptr) : json(res.states_pruned);
+    j["states_pruned"] = (res.algorithm.find("Greedy") != std::string::npos || res.algorithm.find("Serial") != std::string::npos) ? json(nullptr) : json(res.states_pruned);
     j["optimality_proven"] = res.optimality_proven;
     j["status"] = res.status;
     j["runtime_ms"] = std::round((res.runtime_us / 1000.0) * 1000.0) / 1000.0;
@@ -185,11 +204,7 @@ json critical_path_result_to_json(const CriticalPathResult& res) {
 }
 
 PriorityPolicy parse_policy(const std::string& p) {
-    if (p == "LPT") return PriorityPolicy::LPT;
-    if (p == "SPT") return PriorityPolicy::SPT;
-    if (p == "FIFO") return PriorityPolicy::FIFO;
-    if (p == "LIST") return PriorityPolicy::LIST;
-    return PriorityPolicy::CRITICAL_PATH;
+    return GreedyScheduler::parse_policy(p);
 }
 
 ValidationResult validate_workflow_full(const Workflow& wf) {
@@ -265,7 +280,8 @@ void start_scheduler_server(const std::string& host, int port) {
             json j = {
                 {"valid", true},
                 {"message", val_res.message},
-                {"errors", json::array()}
+                {"errors", json::array()},
+                {"warnings", val_res.warnings}
             };
             res.set_content(j.dump(), "application/json");
         } catch (const std::exception& e) {
@@ -348,8 +364,16 @@ void start_scheduler_server(const std::string& host, int port) {
             }
 
             std::string policy_str = get_field<std::string>(req_json, "priority_policy", "CRITICAL_PATH");
+            std::string scheme = get_field<std::string>(req_json, "scheme", "parallel");
+            std::transform(scheme.begin(), scheme.end(), scheme.begin(), ::tolower);
+
             DAG dag(wf.tasks);
-            ScheduleResult s_res = GreedyScheduler::schedule(wf, parse_policy(policy_str), &dag);
+            ScheduleResult s_res;
+            if (scheme == "serial") {
+                s_res = SerialSGS::schedule(wf, parse_policy(policy_str), &dag);
+            } else {
+                s_res = GreedyScheduler::schedule(wf, parse_policy(policy_str), &dag);
+            }
 
             res.set_content(schedule_result_to_json(s_res).dump(), "application/json");
         } catch (const std::exception& e) {

@@ -9,6 +9,7 @@
 #include "topo_sort.hpp"
 #include "critical_path.hpp"
 #include "greedy.hpp"
+#include "serial_sgs.hpp"
 #include "backtrack.hpp"
 #include "bnb.hpp"
 #include "schedule_checker.hpp"
@@ -197,10 +198,10 @@ int main(int argc, char* argv[]) {
     if (argc < 2) {
         std::cout << "AI Agent Workflow Scheduler (Pure C++17)\n";
         std::cout << "Usage:\n";
-        std::cout << "  ./scheduler demo                       Run complete walkthrough demo\n";
-        std::cout << "  ./scheduler run <file> [m] [policy]    Schedule a workflow file\n";
-        std::cout << "  ./scheduler compare <file> [m]         Compare Greedy vs B&B\n";
-        std::cout << "  ./scheduler bench                      Run benchmark suite and write CSV\n";
+        std::cout << "  ./scheduler demo                                       Run complete walkthrough demo\n";
+        std::cout << "  ./scheduler run <file> [m] [policy] [scheme] [--k <K>] Schedule a workflow file\n";
+        std::cout << "  ./scheduler compare <file> [m]                         Compare Greedy vs B&B\n";
+        std::cout << "  ./scheduler bench                                      Run benchmark suite and write CSV\n";
         return 0;
     }
 
@@ -212,15 +213,36 @@ int main(int argc, char* argv[]) {
         BenchmarkRunner::run();
     } else if (cmd == "run") {
         if (argc < 3) {
-            std::cerr << "Usage: ./scheduler run <filepath> [workers] [policy]\n";
+            std::cerr << "Usage: ./scheduler run <filepath> [workers] [policy] [scheme: parallel|serial] [--k <K>]\n";
             return 1;
         }
         std::string filepath = argv[2];
         Workflow wf = WorkflowReader::read_from_file(filepath);
-        if (argc >= 4) {
-            wf.number_of_workers = std::stoi(argv[3]);
+
+        int pos_idx = 0;
+        std::string policy_str = "CRITICAL_PATH";
+        std::string scheme = "parallel";
+
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--k" || arg == "-k") {
+                if (i + 1 < argc) {
+                    wf.k_llm_slots = std::stoi(argv[++i]);
+                }
+            } else if (arg.rfind("--k=", 0) == 0) {
+                wf.k_llm_slots = std::stoi(arg.substr(4));
+            } else {
+                if (pos_idx == 0) {
+                    wf.number_of_workers = std::stoi(arg);
+                } else if (pos_idx == 1) {
+                    policy_str = arg;
+                } else if (pos_idx == 2) {
+                    scheme = arg;
+                }
+                pos_idx++;
+            }
         }
-        std::string policy_str = argc >= 5 ? argv[4] : "CRITICAL_PATH";
+        std::transform(scheme.begin(), scheme.end(), scheme.begin(), ::tolower);
 
         ValidationResult vres = Validator::validate(wf);
         if (!vres.valid) {
@@ -228,10 +250,18 @@ int main(int argc, char* argv[]) {
             for (const auto& err : vres.errors) std::cerr << "  - " << err << "\n";
             return 1;
         }
+        for (const auto& w : vres.warnings) {
+            std::cout << "[Warning] " << w << "\n";
+        }
 
         DAG dag(wf.tasks);
         PriorityPolicy pol = GreedyScheduler::parse_policy(policy_str);
-        ScheduleResult res = GreedyScheduler::schedule(wf, pol, &dag);
+        ScheduleResult res;
+        if (scheme == "serial") {
+            res = SerialSGS::schedule(wf, pol, &dag);
+        } else {
+            res = GreedyScheduler::schedule(wf, pol, &dag);
+        }
         print_schedule_table(res);
     } else if (cmd == "compare") {
         if (argc < 3) {
