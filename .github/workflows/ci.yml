@@ -23,13 +23,13 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -o scheduler \
             src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
-            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
+            src/critical_path.cpp src/greedy.cpp src/serial_sgs.cpp src/backtrack.cpp src/bnb.cpp \
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
             src/main.cpp
 
           g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -o test_runner \
             src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
-            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
+            src/critical_path.cpp src/greedy.cpp src/serial_sgs.cpp src/backtrack.cpp src/bnb.cpp \
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
             tests/test_main.cpp
 
@@ -58,7 +58,7 @@ jobs:
           g++ -std=c++17 -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ \
             -Iinclude -Ithird_party -o scheduler_server.exe \
             src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
-            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
+            src/critical_path.cpp src/greedy.cpp src/serial_sgs.cpp src/backtrack.cpp src/bnb.cpp \
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
             src/server.cpp -lws2_32 -lmswsock -lcrypt32
           ls -la scheduler_server.exe

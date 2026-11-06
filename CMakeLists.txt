@@ -19,6 +19,7 @@ set(SRCS_CORE
     src/topo_sort.cpp
     src/critical_path.cpp
     src/greedy.cpp
+    src/serial_sgs.cpp
     src/backtrack.cpp
     src/bnb.cpp
     src/json_reader.cpp
