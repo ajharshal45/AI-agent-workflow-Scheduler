@@ -314,32 +314,179 @@ void test_greedy_suboptimal_instance() {
 }
 
 void test_graham_anomaly() {
-    std::cout << "[TEST] Running Graham's List Scheduling Anomaly test (sample_data/graham_anomaly.json)...\n";
+    std::cout << "[TEST] Running Complete Graham's List Scheduling Anomaly Suite (All 4 Cases)...\n";
 
-    Workflow wf = WorkflowReader::read_from_file("sample_data/graham_anomaly.json");
+    // Baseline: m=3 gives 12.0
+    Workflow wf_base = WorkflowReader::read_from_file("sample_data/graham_anomaly.json");
+    wf_base.number_of_workers = 3;
+    DAG dag_base(wf_base.tasks);
+    ScheduleResult sched_base = GreedyScheduler::schedule(wf_base, PriorityPolicy::LIST, &dag_base);
+    TEST_ASSERT(std::abs(sched_base.makespan - 12.0) < 1e-9,
+                "Baseline Graham anomaly m=3 must give 12.0 (got " + std::to_string(sched_base.makespan) + ")");
 
-    // Run with m = 3
-    wf.number_of_workers = 3;
-    DAG dag3(wf.tasks);
-    ScheduleResult sched3 = GreedyScheduler::schedule(wf, PriorityPolicy::LIST, &dag3);
+    // Case 1: Adding workers (m=4 increases makespan to 15.0)
+    Workflow wf_c1 = wf_base;
+    wf_c1.number_of_workers = 4;
+    DAG dag_c1(wf_c1.tasks);
+    ScheduleResult sched_c1 = GreedyScheduler::schedule(wf_c1, PriorityPolicy::LIST, &dag_c1);
+    ScheduleResult bnb_c1 = BranchAndBoundScheduler::schedule(wf_c1, 50000, 5.0, &dag_c1);
 
-    // Run with m = 4
-    wf.number_of_workers = 4;
-    DAG dag4(wf.tasks);
-    ScheduleResult sched4 = GreedyScheduler::schedule(wf, PriorityPolicy::LIST, &dag4);
+    std::cout << "  [Case 1 - Adding Workers]:\n";
+    std::cout << "    m=3 (LIST): " << sched_base.makespan << "s | m=4 (LIST): " << sched_c1.makespan << "s (Expected: 15.0s)\n";
+    std::cout << "    B&B Optimal m=4: " << bnb_c1.makespan << "s (Expected <= 12.0s)\n";
+    TEST_ASSERT(std::abs(sched_c1.makespan - 15.0) < 1e-9, "Case 1 m=4 must give 15.0");
+    TEST_ASSERT(sched_c1.makespan > sched_base.makespan, "Anomaly 1: m=4 must be worse than m=3");
+    TEST_ASSERT(bnb_c1.makespan <= 12.0 + 1e-9, "B&B on Case 1 must find optimal <= 12.0");
 
-    std::cout << "  [Measured Numbers on sample_data/graham_anomaly.json]:\n";
-    std::cout << "    m = 3 workers (LIST policy): Makespan = " << sched3.makespan << " (expected: 12.0)\n";
-    std::cout << "    m = 4 workers (LIST policy): Makespan = " << sched4.makespan << " (expected: 15.0)\n";
+    // Case 2: Shortening durations by 1 (m=3 increases makespan to 13.0)
+    Workflow wf_c2 = WorkflowReader::read_from_file("sample_data/graham_reduced_durations.json");
+    wf_c2.number_of_workers = 3;
+    DAG dag_c2(wf_c2.tasks);
+    ScheduleResult sched_c2 = GreedyScheduler::schedule(wf_c2, PriorityPolicy::LIST, &dag_c2);
+    ScheduleResult bnb_c2 = BranchAndBoundScheduler::schedule(wf_c2, 50000, 5.0, &dag_c2);
 
-    TEST_ASSERT(std::abs(sched3.makespan - 12.0) < 1e-9,
-                "With m=3, makespan must be 12.0 (got " + std::to_string(sched3.makespan) + ")");
-    TEST_ASSERT(std::abs(sched4.makespan - 15.0) < 1e-9,
-                "With m=4, makespan must be 15.0 (got " + std::to_string(sched4.makespan) + ")");
-    TEST_ASSERT(sched4.makespan > sched3.makespan,
-                "Anomaly condition must hold: 4 workers takes longer than 3 workers!");
+    std::cout << "  [Case 2 - Reduced Durations]:\n";
+    std::cout << "    m=3 (LIST): " << sched_c2.makespan << "s (Expected: 13.0s) | B&B Optimal: " << bnb_c2.makespan << "s\n";
+    TEST_ASSERT(std::abs(sched_c2.makespan - 13.0) < 1e-9, "Case 2 reduced durations must give 13.0");
+    TEST_ASSERT(sched_c2.makespan > sched_base.makespan, "Anomaly 2: reduced durations must give > 12.0");
+    TEST_ASSERT(bnb_c2.makespan <= 12.0 + 1e-9, "B&B on Case 2 must find optimal <= 12.0");
 
-    std::cout << "  -> Graham's 1966 Anomaly PASSED (m=3 -> 12.0, m=4 -> 15.0).\n";
+    // Case 3: Removing precedence edges from T4 (m=3 increases makespan to 16.0)
+    Workflow wf_c3 = WorkflowReader::read_from_file("sample_data/graham_removed_edges.json");
+    wf_c3.number_of_workers = 3;
+    DAG dag_c3(wf_c3.tasks);
+    ScheduleResult sched_c3 = GreedyScheduler::schedule(wf_c3, PriorityPolicy::LIST, &dag_c3);
+    ScheduleResult bnb_c3 = BranchAndBoundScheduler::schedule(wf_c3, 50000, 5.0, &dag_c3);
+
+    std::cout << "  [Case 3 - Removed Precedence Edges]:\n";
+    std::cout << "    m=3 (LIST): " << sched_c3.makespan << "s (Expected: 16.0s) | B&B Optimal: " << bnb_c3.makespan << "s\n";
+    TEST_ASSERT(std::abs(sched_c3.makespan - 16.0) < 1e-9, "Case 3 removed edges must give 16.0");
+    TEST_ASSERT(sched_c3.makespan > sched_base.makespan, "Anomaly 3: removed edges must give > 12.0");
+    TEST_ASSERT(bnb_c3.makespan <= 12.0 + 1e-9, "B&B on Case 3 must find optimal <= 12.0");
+
+    // Case 4: Permuting list order (m=3 increases makespan to 14.0)
+    Workflow wf_c4 = WorkflowReader::read_from_file("sample_data/graham_reordered_list.json");
+    wf_c4.number_of_workers = 3;
+    DAG dag_c4(wf_c4.tasks);
+    ScheduleResult sched_c4 = GreedyScheduler::schedule(wf_c4, PriorityPolicy::LIST, &dag_c4);
+    ScheduleResult bnb_c4 = BranchAndBoundScheduler::schedule(wf_c4, 50000, 5.0, &dag_c4);
+
+    std::cout << "  [Case 4 - Permuted List Order]:\n";
+    std::cout << "    m=3 (LIST): " << sched_c4.makespan << "s (Expected: 14.0s) | B&B Optimal: " << bnb_c4.makespan << "s\n";
+    TEST_ASSERT(std::abs(sched_c4.makespan - 14.0) < 1e-9, "Case 4 permuted order must give 14.0");
+    TEST_ASSERT(sched_c4.makespan > sched_base.makespan, "Anomaly 4: permuted order must give > 12.0");
+    TEST_ASSERT(bnb_c4.makespan <= 12.0 + 1e-9, "B&B on Case 4 must find optimal <= 12.0");
+
+    std::cout << "  -> All 4 Graham 1966 Anomaly tests PASSED (Greedy worsened, B&B <= 12.0).\n";
+}
+
+void test_regression_known_makespans() {
+    std::cout << "[TEST] Running Regression Guard for Known Makespans (m = 1, 2, 3, 4)...\n";
+
+    // 1. diamond under CRITICAL_PATH: 20, 15, 15, 15
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/diamond_workflow.json");
+        std::vector<double> expected = {20.0, 15.0, 15.0, 15.0};
+        for (int m = 1; m <= 4; ++m) {
+            wf.number_of_workers = m;
+            DAG dag(wf.tasks);
+            ScheduleResult res = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+            TEST_ASSERT(std::abs(res.makespan - expected[m - 1]) < 1e-9,
+                        "diamond m=" + std::to_string(m) + " expected " + std::to_string(expected[m - 1]) + " got " + std::to_string(res.makespan));
+        }
+    }
+
+    // 2. contention under CRITICAL_PATH: 31, 18, 16, 13
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/contention_workflow.json");
+        std::vector<double> expected = {31.0, 18.0, 16.0, 13.0};
+        for (int m = 1; m <= 4; ++m) {
+            wf.number_of_workers = m;
+            DAG dag(wf.tasks);
+            ScheduleResult res = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+            TEST_ASSERT(std::abs(res.makespan - expected[m - 1]) < 1e-9,
+                        "contention m=" + std::to_string(m) + " expected " + std::to_string(expected[m - 1]) + " got " + std::to_string(res.makespan));
+        }
+    }
+
+    // 3. parallel under LPT: 33, 17, 11, 9
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/parallel_workflow.json");
+        std::vector<double> expected = {33.0, 17.0, 11.0, 9.0};
+        for (int m = 1; m <= 4; ++m) {
+            wf.number_of_workers = m;
+            DAG dag(wf.tasks);
+            ScheduleResult res = GreedyScheduler::schedule(wf, PriorityPolicy::LPT, &dag);
+            TEST_ASSERT(std::abs(res.makespan - expected[m - 1]) < 1e-9,
+                        "parallel LPT m=" + std::to_string(m) + " expected " + std::to_string(expected[m - 1]) + " got " + std::to_string(res.makespan));
+        }
+    }
+
+    // 4. graham_anomaly under CRITICAL_PATH: 34, 18, 12, 12
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/graham_anomaly.json");
+        std::vector<double> expected = {34.0, 18.0, 12.0, 12.0};
+        for (int m = 1; m <= 4; ++m) {
+            wf.number_of_workers = m;
+            DAG dag(wf.tasks);
+            ScheduleResult res = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+            TEST_ASSERT(std::abs(res.makespan - expected[m - 1]) < 1e-9,
+                        "graham_anomaly CP m=" + std::to_string(m) + " expected " + std::to_string(expected[m - 1]) + " got " + std::to_string(res.makespan));
+        }
+    }
+
+    // 5. research under CRITICAL_PATH: 35, 30, 30, 30
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/research_workflow.json");
+        std::vector<double> expected = {35.0, 30.0, 30.0, 30.0};
+        for (int m = 1; m <= 4; ++m) {
+            wf.number_of_workers = m;
+            DAG dag(wf.tasks);
+            ScheduleResult res = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+            TEST_ASSERT(std::abs(res.makespan - expected[m - 1]) < 1e-9,
+                        "research CP m=" + std::to_string(m) + " expected " + std::to_string(expected[m - 1]) + " got " + std::to_string(res.makespan));
+        }
+    }
+
+    std::cout << "  -> Regression guard PASSED for all 5 workflows across m=1,2,3,4.\n";
+}
+
+void test_json_null_handling() {
+    std::cout << "[TEST] Running JSON Parser Null-Safety and Absent Fields Test...\n";
+
+    std::string json_with_nulls = R"({
+        "workflow_id": null,
+        "name": null,
+        "number_of_workers": null,
+        "tasks": [
+            {
+                "task_id": "T1",
+                "name": null,
+                "duration": null,
+                "priority": null,
+                "task_type": null,
+                "dependencies": []
+            },
+            {
+                "task_id": "T2",
+                "dependencies": ["T1"]
+            }
+        ]
+    })";
+
+    Workflow wf = WorkflowReader::parse_json(json_with_nulls);
+    TEST_ASSERT(!wf.workflow_id.empty(), "Workflow ID should default to a valid string");
+    TEST_ASSERT(wf.number_of_workers >= 1, "Workers should default to >= 1");
+    TEST_ASSERT(wf.tasks.size() == 2, "Tasks count should be 2");
+    TEST_ASSERT(wf.tasks[0].task_id == "T1", "Task 1 ID must be T1");
+    TEST_ASSERT(wf.tasks[0].priority == 0, "Null priority should default to 0");
+    TEST_ASSERT(wf.tasks[0].duration == 1.0, "Null duration should default to 1.0");
+
+    DAG dag(wf.tasks);
+    ScheduleResult res = GreedyScheduler::schedule(wf, PriorityPolicy::FIFO, &dag);
+    TEST_ASSERT(res.makespan > 0.0, "Schedule must compute successfully for null-filled workflow");
+
+    std::cout << "  -> JSON Null-Safety Test PASSED.\n";
 }
 
 int main() {
@@ -355,6 +502,8 @@ int main() {
     test_randomized_cross_check_and_bnb_pruning();
     test_greedy_suboptimal_instance();
     test_graham_anomaly();
+    test_regression_known_makespans();
+    test_json_null_handling();
 
     std::cout << "\n===================================================================\n";
     std::cout << "                ALL TESTS PASSED CLEANLY (100%)\n";

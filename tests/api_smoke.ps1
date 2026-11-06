@@ -83,10 +83,11 @@ try {
     }
     Write-Host " OK (Makespan: $($bnbRes.makespan), Proven Optimal: $($bnbRes.optimality_proven))" -ForegroundColor Green
 
-    # 6. Graham anomaly with LIST policy gives 12 for m=3 and 15 for m=4
-    Write-Host "[6/6] Testing Graham Anomaly (LIST policy): m=3 (12.0) vs m=4 (15.0) ..." -NoNewline
+    # 6. Graham anomaly with LIST policy (all 4 cases)
+    Write-Host "[6/8] Testing Graham 1966 Anomalies (LIST policy)..."
+    
+    # Case 1: Adding workers
     $grahamWf = Get-Content "sample_data/graham_anomaly.json" -Raw | ConvertFrom-Json
-
     $grahamWf.number_of_workers = 3
     $req3 = @{ workflow = $grahamWf; priority_policy = "LIST" } | ConvertTo-Json -Depth 10
     $res3 = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $req3 -ContentType "application/json"
@@ -96,9 +97,81 @@ try {
     $res4 = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $req4 -ContentType "application/json"
 
     if ([Math]::Abs($res3.makespan - 12.0) -gt 1e-4 -or [Math]::Abs($res4.makespan - 15.0) -gt 1e-4) {
-        throw "Graham anomaly failed: m=3 gives $($res3.makespan) (expected 12.0), m=4 gives $($res4.makespan) (expected 15.0)"
+        throw "Graham anomaly 1 failed: m=3 gives $($res3.makespan) (expected 12.0), m=4 gives $($res4.makespan) (expected 15.0)"
     }
-    Write-Host " OK (m=3: $($res3.makespan)s, m=4: $($res4.makespan)s)" -ForegroundColor Green
+    Write-Host "      - Case 1 (Add worker): m=3 gives $($res3.makespan)s -> m=4 gives $($res4.makespan)s (OK)" -ForegroundColor Green
+
+    # Case 2: Reduced durations
+    $wfRed = Get-Content "sample_data/graham_reduced_durations.json" -Raw | ConvertFrom-Json
+    $reqRed = @{ workflow = $wfRed; priority_policy = "LIST" } | ConvertTo-Json -Depth 10
+    $resRed = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $reqRed -ContentType "application/json"
+    if ([Math]::Abs($resRed.makespan - 13.0) -gt 1e-4) {
+        throw "Graham anomaly 2 failed: expected 13.0, got $($resRed.makespan)"
+    }
+    Write-Host "      - Case 2 (Reduce durations): m=3 gives $($resRed.makespan)s (Expected 13.0s) (OK)" -ForegroundColor Green
+
+    # Case 3: Removed edges
+    $wfRem = Get-Content "sample_data/graham_removed_edges.json" -Raw | ConvertFrom-Json
+    $reqRem = @{ workflow = $wfRem; priority_policy = "LIST" } | ConvertTo-Json -Depth 10
+    $resRem = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $reqRem -ContentType "application/json"
+    if ([Math]::Abs($resRem.makespan - 16.0) -gt 1e-4) {
+        throw "Graham anomaly 3 failed: expected 16.0, got $($resRem.makespan)"
+    }
+    Write-Host "      - Case 3 (Remove edges): m=3 gives $($resRem.makespan)s (Expected 16.0s) (OK)" -ForegroundColor Green
+
+    # Case 4: Reordered list
+    $wfOrd = Get-Content "sample_data/graham_reordered_list.json" -Raw | ConvertFrom-Json
+    $reqOrd = @{ workflow = $wfOrd; priority_policy = "LIST" } | ConvertTo-Json -Depth 10
+    $resOrd = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $reqOrd -ContentType "application/json"
+    if ([Math]::Abs($resOrd.makespan - 14.0) -gt 1e-4) {
+        throw "Graham anomaly 4 failed: expected 14.0, got $($resOrd.makespan)"
+    }
+    Write-Host "      - Case 4 (Reorder list): m=3 gives $($resOrd.makespan)s (Expected 14.0s) (OK)" -ForegroundColor Green
+
+    # 7. Null-safety in JSON parsing
+    Write-Host "[7/8] Testing JSON parser null-safety ('priority': null, 'name': null) ..." -NoNewline
+    $nullPayload = @{
+        workflow = @{
+            workflow_id = "null_safety_test"
+            name = $null
+            number_of_workers = $null
+            tasks = @(
+                @{ task_id = "T1"; name = $null; duration = $null; priority = $null; dependencies = @() },
+                @{ task_id = "T2"; dependencies = @("T1") }
+            )
+        }
+        priority_policy = "CRITICAL_PATH"
+    } | ConvertTo-Json -Depth 10
+
+    $nullRes = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $nullPayload -ContentType "application/json"
+    if ($nullRes.tasks.Count -ne 2 -or $nullRes.makespan -le 0) {
+        throw "Null safety test failed: tasks count=$($nullRes.tasks.Count), makespan=$($nullRes.makespan)"
+    }
+    Write-Host " OK (Parsed null fields without crashing, makespan: $($nullRes.makespan))" -ForegroundColor Green
+
+    # 8. Regression test suite for known makespans
+    Write-Host "[8/8] Testing Regression Guard for Known Makespans (m=1..4) ..." -NoNewline
+    $regChecks = @(
+        @{ file = "sample_data/diamond_workflow.json"; policy = "CRITICAL_PATH"; expected = @(20.0, 15.0, 15.0, 15.0) },
+        @{ file = "sample_data/contention_workflow.json"; policy = "CRITICAL_PATH"; expected = @(31.0, 18.0, 16.0, 13.0) },
+        @{ file = "sample_data/parallel_workflow.json"; policy = "LPT"; expected = @(33.0, 17.0, 11.0, 9.0) },
+        @{ file = "sample_data/graham_anomaly.json"; policy = "CRITICAL_PATH"; expected = @(34.0, 18.0, 12.0, 12.0) },
+        @{ file = "sample_data/research_workflow.json"; policy = "CRITICAL_PATH"; expected = @(35.0, 30.0, 30.0, 30.0) }
+    )
+
+    foreach ($rc in $regChecks) {
+        $wfObj = Get-Content $rc.file -Raw | ConvertFrom-Json
+        for ($m = 1; $m -le 4; $m++) {
+            $wfObj.number_of_workers = $m
+            $rcReq = @{ workflow = $wfObj; priority_policy = $rc.policy } | ConvertTo-Json -Depth 10
+            $rcRes = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $rcReq -ContentType "application/json"
+            $exp = $rc.expected[$m - 1]
+            if ([Math]::Abs($rcRes.makespan - $exp) -gt 1e-4) {
+                throw "Regression failure on $($rc.file) with m=${m}: expected $exp, got $($rcRes.makespan)"
+            }
+        }
+    }
+    Write-Host " OK (All 20 regression instances matched bit-for-bit)" -ForegroundColor Green
 
     Write-Host "`n=================================================" -ForegroundColor Green
     Write-Host "     ALL API SMOKE TESTS PASSED CLEANLY (100%)    " -ForegroundColor Green
