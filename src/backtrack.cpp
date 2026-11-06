@@ -174,6 +174,7 @@ ScheduleResult BacktrackScheduler::schedule(
                 new_st.duration = task.duration;
                 new_st.execution_order = static_cast<int>(scheduled_tasks.size()) + 1;
                 new_st.is_critical = (critical_set.find(tid) != critical_set.end());
+                new_st.uses_llm = task.uses_llm;
 
                 scheduled_tasks.push_back(new_st);
                 RunningTaskRecord rtr{finish_t, w_idx, tid};

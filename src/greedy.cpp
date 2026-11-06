@@ -13,6 +13,8 @@ PriorityPolicy GreedyScheduler::parse_policy(const std::string& policy_str) {
     if (s == "SPT") return PriorityPolicy::SPT;
     if (s == "FIFO") return PriorityPolicy::FIFO;
     if (s == "LIST") return PriorityPolicy::LIST;
+    if (s == "LFT") return PriorityPolicy::LFT;
+    if (s == "MINSLK") return PriorityPolicy::MINSLK;
     return PriorityPolicy::CRITICAL_PATH;
 }
 
@@ -22,6 +24,8 @@ std::string GreedyScheduler::policy_to_string(PriorityPolicy policy) {
         case PriorityPolicy::SPT: return "SPT";
         case PriorityPolicy::FIFO: return "FIFO";
         case PriorityPolicy::LIST: return "LIST";
+        case PriorityPolicy::LFT: return "LFT";
+        case PriorityPolicy::MINSLK: return "MINSLK";
         case PriorityPolicy::CRITICAL_PATH:
         default: return "CRITICAL_PATH";
     }
@@ -33,6 +37,7 @@ namespace {
         double bottom_level = 0.0;
         double slack = 0.0;
         double duration = 0.0;
+        double latest_finish = 0.0;
         int topo_index = 0;
         int input_order = 0;
         PriorityPolicy policy = PriorityPolicy::CRITICAL_PATH;
@@ -75,6 +80,28 @@ namespace {
                     return input_order > other.input_order;
                 }
                 return task_id > other.task_id;
+            } else if (policy == PriorityPolicy::LFT) {
+                // 1. Lowest latest finish time first
+                if (std::abs(latest_finish - other.latest_finish) > 1e-9) {
+                    return latest_finish > other.latest_finish;
+                }
+                // 2. Tie-break lower slack first
+                if (std::abs(slack - other.slack) > 1e-9) {
+                    return slack > other.slack;
+                }
+                // 3. Deterministic tie-break task_id ascending
+                return task_id > other.task_id;
+            } else if (policy == PriorityPolicy::MINSLK) {
+                // 1. Lowest slack first
+                if (std::abs(slack - other.slack) > 1e-9) {
+                    return slack > other.slack;
+                }
+                // 2. Tie-break lower latest finish time first
+                if (std::abs(latest_finish - other.latest_finish) > 1e-9) {
+                    return latest_finish > other.latest_finish;
+                }
+                // 3. Deterministic tie-break task_id ascending
+                return task_id > other.task_id;
             }
             return task_id > other.task_id;
         }
@@ -84,6 +111,7 @@ namespace {
         double finish_time = 0.0;
         int worker_idx = 0;
         std::string task_id;
+        bool uses_llm = false;
 
         // Min-heap for event queue (earliest event finishes first)
         bool operator>(const EventItem& other) const {
@@ -177,6 +205,7 @@ ScheduleResult GreedyScheduler::schedule(
         item.duration = dag.get_task(tid).duration;
         item.bottom_level = bottom_levels.count(tid) ? bottom_levels[tid] : item.duration;
         item.slack = (cp_res.valid && cp_res.task_metrics.count(tid)) ? cp_res.task_metrics[tid].slack : 0.0;
+        item.latest_finish = (cp_res.valid && cp_res.task_metrics.count(tid)) ? cp_res.task_metrics[tid].LF : 0.0;
         item.topo_index = topo_idx.count(tid) ? topo_idx[tid] : 0;
         item.input_order = input_order_map.count(tid) ? input_order_map[tid] : 0;
         return item;
@@ -201,41 +230,66 @@ ScheduleResult GreedyScheduler::schedule(
         worker_busy[w] = 0.0;
     }
     int seq = 0;
+    int running_llm_tasks = 0;
 
     // 6. Simulation Loop
     while (!ready_queue.empty() || !event_queue.empty()) {
         // A. Assign ready tasks to idle workers while both exist
+        std::vector<ReadyTaskItem> skipped;
         while (!idle_workers.empty() && !ready_queue.empty()) {
             ReadyTaskItem top_ready = ready_queue.top();
             ready_queue.pop();
 
-            int worker_idx = idle_workers.top();
-            idle_workers.pop();
-
             const auto& task = dag.get_task(top_ready.task_id);
-            double start_t = current_time;
-            double finish_t = current_time + task.duration;
+            bool can_start = true;
+            if (task.uses_llm && workflow.k_llm_slots.has_value()) {
+                if (running_llm_tasks >= workflow.k_llm_slots.value()) {
+                    can_start = false;
+                }
+            }
 
-            ScheduledTask st;
-            st.task_id = top_ready.task_id;
-            st.name = task.name;
-            st.worker_index = worker_idx;
-            st.worker_id = "W" + std::to_string(worker_idx);
-            st.start_time = start_t;
-            st.finish_time = finish_t;
-            st.duration = task.duration;
-            st.execution_order = ++seq;
-            st.is_critical = (critical_set.find(top_ready.task_id) != critical_set.end());
+            if (can_start) {
+                int worker_idx = idle_workers.top();
+                idle_workers.pop();
 
-            scheduled_tasks.push_back(st);
-            execution_order.push_back(top_ready.task_id);
-            worker_busy[worker_idx] += task.duration;
+                if (task.uses_llm && workflow.k_llm_slots.has_value()) {
+                    running_llm_tasks++;
+                }
 
-            EventItem evt;
-            evt.finish_time = finish_t;
-            evt.worker_idx = worker_idx;
-            evt.task_id = top_ready.task_id;
-            event_queue.push(evt);
+                double start_t = current_time;
+                double finish_t = current_time + task.duration;
+
+                ScheduledTask st;
+                st.task_id = top_ready.task_id;
+                st.name = task.name;
+                st.worker_index = worker_idx;
+                st.worker_id = "W" + std::to_string(worker_idx);
+                st.start_time = start_t;
+                st.finish_time = finish_t;
+                st.duration = task.duration;
+                st.execution_order = ++seq;
+                st.is_critical = (critical_set.find(top_ready.task_id) != critical_set.end());
+                st.uses_llm = task.uses_llm;
+
+                scheduled_tasks.push_back(st);
+                execution_order.push_back(top_ready.task_id);
+                worker_busy[worker_idx] += task.duration;
+
+                EventItem evt;
+                evt.finish_time = finish_t;
+                evt.worker_idx = worker_idx;
+                evt.task_id = top_ready.task_id;
+                evt.uses_llm = task.uses_llm;
+                event_queue.push(evt);
+            } else {
+                // If top-priority task is an LLM task and no slot is free, SKIP it and try next ready task
+                skipped.push_back(top_ready);
+            }
+        }
+
+        // Push all skipped tasks back into ready_queue
+        for (const auto& item : skipped) {
+            ready_queue.push(item);
         }
 
         // B. Advance simulation clock to next completion event
@@ -249,6 +303,9 @@ ScheduleResult GreedyScheduler::schedule(
                 event_queue.pop();
 
                 idle_workers.push(evt.worker_idx);
+                if (evt.uses_llm && workflow.k_llm_slots.has_value()) {
+                    running_llm_tasks--;
+                }
 
                 for (const auto& succ : dag.get_successors(evt.task_id)) {
                     remaining_predecessors[succ]--;

@@ -230,6 +230,12 @@ Workflow WorkflowReader::parse_json(const std::string& json_content) {
                            ? static_cast<int>(root["number_of_workers"].num_val) : 1;
     if (wf.number_of_workers < 1) wf.number_of_workers = 1;
 
+    if (root.has("k_llm_slots") && root["k_llm_slots"].type == JsonType::Number) {
+        wf.k_llm_slots = static_cast<int>(root["k_llm_slots"].num_val);
+    } else {
+        wf.k_llm_slots = std::nullopt;
+    }
+
     const JsonValue& tasks_arr = root["tasks"];
     if (tasks_arr.type == JsonType::Array) {
         int order = 0;
@@ -241,6 +247,7 @@ Workflow WorkflowReader::parse_json(const std::string& json_content) {
             t.duration = (item.has("duration") && item["duration"].type == JsonType::Number) ? item["duration"].num_val : 1.0;
             t.priority = (item.has("priority") && item["priority"].type == JsonType::Number) ? static_cast<int>(item["priority"].num_val) : 0;
             t.task_type = (item.has("task_type") && item["task_type"].type == JsonType::String) ? item["task_type"].str_val : "compute";
+            t.uses_llm = (item.has("uses_llm") && item["uses_llm"].type == JsonType::Boolean) ? item["uses_llm"].bool_val : false;
             t.input_order = order++;
 
             const JsonValue& deps_arr = item["dependencies"];

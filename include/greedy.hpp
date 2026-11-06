@@ -10,7 +10,9 @@ enum class PriorityPolicy {
     LPT,           // Longest Processing Time descending
     SPT,           // Shortest Processing Time ascending
     FIFO,          // Topological order ascending
-    LIST           // Input definition order ascending
+    LIST,          // Input definition order ascending
+    LFT,           // Latest Finish Time ascending (from CPM backward pass)
+    MINSLK         // Minimum Slack ascending (LS - ES)
 };
 
 // Event-driven greedy list scheduler using priority queues
