@@ -316,15 +316,21 @@ void test_greedy_suboptimal_instance() {
 void test_graham_anomaly() {
     std::cout << "[TEST] Running Complete Graham's List Scheduling Anomaly Suite (All 4 Cases)...\n";
 
-    // Baseline: m=3 gives 12.0
+    // Baseline: m=3 gives 12.0 under LIST policy
     Workflow wf_base = WorkflowReader::read_from_file("sample_data/graham_anomaly.json");
     wf_base.number_of_workers = 3;
     DAG dag_base(wf_base.tasks);
     ScheduleResult sched_base = GreedyScheduler::schedule(wf_base, PriorityPolicy::LIST, &dag_base);
+    ScheduleResult bnb_base = BranchAndBoundScheduler::schedule(wf_base, 50000, 5.0, &dag_base);
+
     TEST_ASSERT(std::abs(sched_base.makespan - 12.0) < 1e-9,
                 "Baseline Graham anomaly m=3 must give 12.0 (got " + std::to_string(sched_base.makespan) + ")");
+    TEST_ASSERT(std::abs(bnb_base.makespan - 12.0) < 1e-9,
+                "B&B on Baseline m=3 must give exactly 12.0 (got " + std::to_string(bnb_base.makespan) + ")");
+    TEST_ASSERT(bnb_base.optimality_proven,
+                "B&B on Baseline m=3 must be proven optimal");
 
-    // Case 1: Adding workers (m=4 increases makespan to 15.0)
+    // Case 1: Adding workers (m=4 increases LIST makespan to 15.0)
     Workflow wf_c1 = wf_base;
     wf_c1.number_of_workers = 4;
     DAG dag_c1(wf_c1.tasks);
@@ -333,12 +339,13 @@ void test_graham_anomaly() {
 
     std::cout << "  [Case 1 - Adding Workers]:\n";
     std::cout << "    m=3 (LIST): " << sched_base.makespan << "s | m=4 (LIST): " << sched_c1.makespan << "s (Expected: 15.0s)\n";
-    std::cout << "    B&B Optimal m=4: " << bnb_c1.makespan << "s (Expected <= 12.0s)\n";
+    std::cout << "    B&B Optimal m=4: " << bnb_c1.makespan << "s (Proven Optimal: " << (bnb_c1.optimality_proven ? "YES" : "NO") << ")\n";
     TEST_ASSERT(std::abs(sched_c1.makespan - 15.0) < 1e-9, "Case 1 m=4 must give 15.0");
     TEST_ASSERT(sched_c1.makespan > sched_base.makespan, "Anomaly 1: m=4 must be worse than m=3");
-    TEST_ASSERT(bnb_c1.makespan <= 12.0 + 1e-9, "B&B on Case 1 must find optimal <= 12.0");
+    TEST_ASSERT(std::abs(bnb_c1.makespan - 12.0) < 1e-9, "B&B on Case 1 (m=4) must give exactly 12.0 (got " + std::to_string(bnb_c1.makespan) + ")");
+    TEST_ASSERT(bnb_c1.optimality_proven, "B&B on Case 1 (m=4) must be proven optimal");
 
-    // Case 2: Shortening durations by 1 (m=3 increases makespan to 13.0)
+    // Case 2: Shortening durations by 1 (m=3 increases LIST makespan to 13.0)
     Workflow wf_c2 = WorkflowReader::read_from_file("sample_data/graham_reduced_durations.json");
     wf_c2.number_of_workers = 3;
     DAG dag_c2(wf_c2.tasks);
@@ -346,12 +353,13 @@ void test_graham_anomaly() {
     ScheduleResult bnb_c2 = BranchAndBoundScheduler::schedule(wf_c2, 50000, 5.0, &dag_c2);
 
     std::cout << "  [Case 2 - Reduced Durations]:\n";
-    std::cout << "    m=3 (LIST): " << sched_c2.makespan << "s (Expected: 13.0s) | B&B Optimal: " << bnb_c2.makespan << "s\n";
+    std::cout << "    m=3 (LIST): " << sched_c2.makespan << "s (Expected: 13.0s) | B&B Optimal: " << bnb_c2.makespan << "s (Proven Optimal: " << (bnb_c2.optimality_proven ? "YES" : "NO") << ")\n";
     TEST_ASSERT(std::abs(sched_c2.makespan - 13.0) < 1e-9, "Case 2 reduced durations must give 13.0");
     TEST_ASSERT(sched_c2.makespan > sched_base.makespan, "Anomaly 2: reduced durations must give > 12.0");
-    TEST_ASSERT(bnb_c2.makespan <= 12.0 + 1e-9, "B&B on Case 2 must find optimal <= 12.0");
+    TEST_ASSERT(std::abs(bnb_c2.makespan - 10.0) < 1e-9, "B&B on Case 2 must give exactly 10.0 (got " + std::to_string(bnb_c2.makespan) + ")");
+    TEST_ASSERT(bnb_c2.optimality_proven, "B&B on Case 2 must be proven optimal");
 
-    // Case 3: Removing precedence edges from T4 (m=3 increases makespan to 16.0)
+    // Case 3: Removing precedence edges from T4 (m=3 increases LIST makespan to 16.0)
     Workflow wf_c3 = WorkflowReader::read_from_file("sample_data/graham_removed_edges.json");
     wf_c3.number_of_workers = 3;
     DAG dag_c3(wf_c3.tasks);
@@ -359,12 +367,13 @@ void test_graham_anomaly() {
     ScheduleResult bnb_c3 = BranchAndBoundScheduler::schedule(wf_c3, 50000, 5.0, &dag_c3);
 
     std::cout << "  [Case 3 - Removed Precedence Edges]:\n";
-    std::cout << "    m=3 (LIST): " << sched_c3.makespan << "s (Expected: 16.0s) | B&B Optimal: " << bnb_c3.makespan << "s\n";
+    std::cout << "    m=3 (LIST): " << sched_c3.makespan << "s (Expected: 16.0s) | B&B Optimal: " << bnb_c3.makespan << "s (Proven Optimal: " << (bnb_c3.optimality_proven ? "YES" : "NO") << ")\n";
     TEST_ASSERT(std::abs(sched_c3.makespan - 16.0) < 1e-9, "Case 3 removed edges must give 16.0");
     TEST_ASSERT(sched_c3.makespan > sched_base.makespan, "Anomaly 3: removed edges must give > 12.0");
-    TEST_ASSERT(bnb_c3.makespan <= 12.0 + 1e-9, "B&B on Case 3 must find optimal <= 12.0");
+    TEST_ASSERT(std::abs(bnb_c3.makespan - 12.0) < 1e-9, "B&B on Case 3 must give exactly 12.0 (got " + std::to_string(bnb_c3.makespan) + ")");
+    TEST_ASSERT(bnb_c3.optimality_proven, "B&B on Case 3 must be proven optimal");
 
-    // Case 4: Permuting list order (m=3 increases makespan to 14.0)
+    // Case 4: Permuting list order (m=3 increases LIST makespan to 14.0)
     Workflow wf_c4 = WorkflowReader::read_from_file("sample_data/graham_reordered_list.json");
     wf_c4.number_of_workers = 3;
     DAG dag_c4(wf_c4.tasks);
@@ -372,12 +381,13 @@ void test_graham_anomaly() {
     ScheduleResult bnb_c4 = BranchAndBoundScheduler::schedule(wf_c4, 50000, 5.0, &dag_c4);
 
     std::cout << "  [Case 4 - Permuted List Order]:\n";
-    std::cout << "    m=3 (LIST): " << sched_c4.makespan << "s (Expected: 14.0s) | B&B Optimal: " << bnb_c4.makespan << "s\n";
+    std::cout << "    m=3 (LIST): " << sched_c4.makespan << "s (Expected: 14.0s) | B&B Optimal: " << bnb_c4.makespan << "s (Proven Optimal: " << (bnb_c4.optimality_proven ? "YES" : "NO") << ")\n";
     TEST_ASSERT(std::abs(sched_c4.makespan - 14.0) < 1e-9, "Case 4 permuted order must give 14.0");
     TEST_ASSERT(sched_c4.makespan > sched_base.makespan, "Anomaly 4: permuted order must give > 12.0");
-    TEST_ASSERT(bnb_c4.makespan <= 12.0 + 1e-9, "B&B on Case 4 must find optimal <= 12.0");
+    TEST_ASSERT(std::abs(bnb_c4.makespan - 12.0) < 1e-9, "B&B on Case 4 must give exactly 12.0 (got " + std::to_string(bnb_c4.makespan) + ")");
+    TEST_ASSERT(bnb_c4.optimality_proven, "B&B on Case 4 must be proven optimal");
 
-    std::cout << "  -> All 4 Graham 1966 Anomaly tests PASSED (Greedy worsened, B&B <= 12.0).\n";
+    std::cout << "  -> All 4 Graham 1966 Anomaly tests PASSED (Greedy worsened, B&B exact optimal proven).\n";
 }
 
 void test_regression_known_makespans() {

@@ -1,13 +1,29 @@
 # api_smoke.ps1 - Automated API Smoke Test Suite for C++ HTTP Backend
+param(
+    [switch]$NoStartServer
+)
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "=================================================" -ForegroundColor Cyan
-Write-Host "      Starting scheduler_server.exe ...          " -ForegroundColor Cyan
-Write-Host "=================================================" -ForegroundColor Cyan
+$startedServerByScript = $false
+$serverProcess = $null
 
-$serverProcess = Start-Process -FilePath ".\scheduler_server.exe" -ArgumentList "127.0.0.1", "8000" -PassThru
-Start-Sleep -Seconds 2
+$alreadyUp = $false
+try {
+    $testPing = Invoke-RestMethod -Uri "http://127.0.0.1:8000/" -Method Get -TimeoutSec 1 -ErrorAction SilentlyContinue
+    if ($testPing.status -eq "operational") {
+        $alreadyUp = $true
+    }
+} catch {}
+
+if (-not $alreadyUp -and -not $NoStartServer) {
+    Write-Host "=================================================" -ForegroundColor Cyan
+    Write-Host "      Starting scheduler_server.exe ...          " -ForegroundColor Cyan
+    Write-Host "=================================================" -ForegroundColor Cyan
+    $serverProcess = Start-Process -FilePath ".\scheduler_server.exe" -ArgumentList "127.0.0.1", "8000" -PassThru
+    $startedServerByScript = $true
+    Start-Sleep -Seconds 2
+}
 
 try {
     # 1. Check GET /
@@ -171,12 +187,14 @@ try {
             }
         }
     }
-    Write-Host " OK (All 20 regression instances matched bit-for-bit)" -ForegroundColor Green
+    Write-Host " OK (All 20 regression instances matched expected values)" -ForegroundColor Green
 
     Write-Host "`n=================================================" -ForegroundColor Green
     Write-Host "     ALL API SMOKE TESTS PASSED CLEANLY (100%)    " -ForegroundColor Green
     Write-Host "=================================================" -ForegroundColor Green
 } finally {
-    Write-Host "Stopping scheduler_server.exe (PID: $($serverProcess.Id)) ..." -ForegroundColor Yellow
-    Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue
+    if ($startedServerByScript -and $serverProcess) {
+        Write-Host "Stopping scheduler_server.exe (PID: $($serverProcess.Id)) ..." -ForegroundColor Yellow
+        Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue
+    }
 }

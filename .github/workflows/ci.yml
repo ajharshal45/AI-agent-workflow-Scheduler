@@ -37,9 +37,8 @@ jobs:
         run: ./test_runner
 
   windows-build-server:
-    name: Build Server (Windows MSYS2/MinGW)
+    name: Build Server & Smoke Test (Windows MSYS2/MinGW)
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -63,4 +62,39 @@ jobs:
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
             src/server.cpp -lws2_32 -lmswsock -lcrypt32
           ls -la scheduler_server.exe
+
+      - name: Run API Smoke Tests
+        shell: powershell
+        run: |
+          Write-Host "Starting scheduler_server.exe in background..."
+          $proc = Start-Process -FilePath ".\scheduler_server.exe" -ArgumentList "127.0.0.1", "8000" -PassThru
+          try {
+            Write-Host "Waiting for GET http://127.0.0.1:8000/ to respond..."
+            $maxRetries = 30
+            $ready = $false
+            for ($i = 1; $i -le $maxRetries; $i++) {
+              try {
+                $resp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/" -Method Get -TimeoutSec 2 -ErrorAction Stop
+                if ($resp.status -eq "operational") {
+                  Write-Host "Server is ready! (Attempt $i)"
+                  $ready = $true
+                  break
+                }
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            if (-not $ready) {
+              throw "scheduler_server.exe failed to respond to GET / within timeout."
+            }
+
+            Write-Host "Running tests/api_smoke.ps1..."
+            & powershell -ExecutionPolicy Bypass -File .\tests\api_smoke.ps1 -NoStartServer
+            if ($LASTEXITCODE -ne 0) {
+              throw "tests/api_smoke.ps1 failed with exit code $LASTEXITCODE"
+            }
+          } finally {
+            Write-Host "Stopping scheduler_server.exe (PID: $($proc.Id))..."
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
 

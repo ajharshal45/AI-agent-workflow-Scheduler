@@ -1,5 +1,7 @@
 # Professor Demonstration Guide & Viva Questions
 
+> **CI status:** see GitHub Actions for automated build and test runs across Ubuntu and Windows runners.
+
 This document provides a guided walkthrough for demonstrating the **AI Agent Workflow Scheduler** in an academic evaluation or viva presentation, followed by 10 common viva questions with rigorous technical answers.
 
 ---

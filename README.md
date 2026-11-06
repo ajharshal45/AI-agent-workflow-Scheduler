@@ -193,7 +193,7 @@ All numbers below were measured directly from native execution:
   - $|V| = 12$: $14$ of $106$ ($13.2\%$)
   - $|V| = 14$: $20$ of $107$ ($18.7\%$)
   - $|V| = 16$: $9$ of $92$ ($9.8\%$)
-- **Graham Bound Violations:** **$0$** ($C_{\text{greedy}} \le \frac{\sum d}{m} + (1 - \frac{1}{m})CP$ holds on $100\%$ of runs)
+- **Graham Bound Violations:** **$0$** (no violations were observed in the benchmark runs; $C_{\text{greedy}} \le \frac{\sum d}{m} + (1 - \frac{1}{m})CP$ held across all evaluated instances)
 - **B&B Search Space Pruning (on proven-optimal instances):**
   - $|V| = 4$: $97.0\%$ states pruned (Mean BT: 178.7 vs B&B: 5.3)
   - $|V| = 6$: $98.3\%$ states pruned (Mean BT: 6,886.1 vs B&B: 114.5)

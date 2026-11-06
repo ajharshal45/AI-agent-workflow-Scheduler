@@ -29,30 +29,32 @@ python -m pytest backend/tests -v
 
 ---
 
-## 3. Key Algorithmic Invariants Verified
+## 3. Key Algorithmic Invariants (Expected in CI)
+
+CI status: see GitHub Actions
 
 ### A. Precedence Constraints
 - $\forall (u, v) \in E: \text{Start}(v) \ge \text{Finish}(u)$.
-- Verified in `test_precedence_constraints_respected`: No successor task ever begins execution before all predecessor tasks have reached their completion timestamp.
+- Expected in `test_precedence_constraints_respected`: No successor task ever begins execution before all predecessor tasks have reached their completion timestamp.
 
 ### B. Worker Capacity Constraints
 - For any worker $w$ and any pair of scheduled tasks $i, j$ on $w$:
   $$[S_i, C_i) \cap [S_j, C_j) = \emptyset$$
-- Verified in `test_worker_never_executes_two_tasks_simultaneously`: Confirms that each worker's assigned tasks are strictly sequential without overlapping intervals.
+- Expected in `test_worker_never_executes_two_tasks_simultaneously`: Confirms that each worker's assigned tasks are strictly sequential without overlapping intervals.
 
 ### C. Exact Solvers Agreement
 - Exhaustive Backtracking and Branch & Bound explore different search trees due to lower-bound pruning, but **must produce identical optimal makespans**.
-- Verified in `test_backtracking_and_bnb_match_on_small_instance`.
+- Expected in `test_backtracking_and_bnb_match_on_small_instance`.
 
 ### D. Lower-Bound Pruning Efficiency
 - Branch & Bound must explore $\le$ states than Backtracking on identical graphs.
-- Verified in `test_branch_and_bound_pruning_effectiveness`.
+- Expected in `test_branch_and_bound_pruning_effectiveness`.
 
 ### E. Greedy Suboptimality
 - On `sample_data/greedy_suboptimal.json` (2 workers):
   - Greedy (CP) produces $C_{\max} = 10.0$.
   - Branch & Bound achieves $C_{\max}^* = 9.0$ (100% worker utilization, 0 idle time).
-- Verified in `test_greedy_suboptimal_instance`.
+- Expected in `test_greedy_suboptimal_instance`.
 
 ### F. Graham's (1966) List Scheduling Anomalies (All 4 Favorable Changes)
 In list scheduling heuristics, 4 favorable changes can counterintuitively **increase** total makespan:
@@ -69,7 +71,7 @@ In list scheduling heuristics, 4 favorable changes can counterintuitively **incr
 4. **Permuting Dispatch List Order (T1, T2, T4, T5, T6, T3, T9, T7, T8):**
    - Command: `.\scheduler.exe run sample_data/graham_reordered_list.json 3 LIST` &rarr; Makespan = **$14.0$s**
    - B&B Command: `.\scheduler.exe compare sample_data/graham_reordered_list.json 3` &rarr; Optimal Makespan = **$12.0$s** ($\le 12.0$s)
-- Verified in `test_graham_anomaly` (all 4 cases).
+- Expected in `test_graham_anomaly` (all 4 cases).
 
 ### G. Regression Guard for Known Makespans
 Guarantees deterministic schedule makespans across workers $m \in \{1, 2, 3, 4\}$:
@@ -88,16 +90,16 @@ Guarantees deterministic schedule makespans across workers $m \in \{1, 2, 3, 4\}
 - **Research Workflow (`sample_data/research_workflow.json` under `CRITICAL_PATH`):**
   - $m=1$: **$35.0$** | $m=2$: **$30.0$** | $m=3$: **$30.0$** | $m=4$: **$30.0$**
   - CLI: `.\scheduler.exe run sample_data/research_workflow.json <m> CRITICAL_PATH`
-- Verified in `test_regression_known_makespans`.
+- Expected in `test_regression_known_makespans`.
 
 ### H. JSON Parser Null-Safety
 - Ensures missing or `null` JSON fields (e.g., `"priority": null`, `"name": null`, `"duration": null`) safely fall back to default values without throwing unhandled exceptions.
-- Verified in `test_json_null_handling`.
+- Expected in `test_json_null_handling`.
 
 ### I. Synthetic DAG Generation & Reproducibility
 - Synthetic workflows generated with `generate_random_dag()` are guaranteed to be acyclic.
-- Fixed random seeds produce bit-for-bit identical task sets and edge graphs.
-- Verified in `test_random_dag_is_valid_dag` and `test_random_dag_seed_reproducibility`.
+- Fixed random seeds produce identical task sets and edge graphs.
+- Expected in `test_random_dag_is_valid_dag` and `test_random_dag_seed_reproducibility`.
 
 ---
 

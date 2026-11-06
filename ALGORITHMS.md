@@ -152,7 +152,7 @@ $$C_{\text{greedy}} \le \frac{\sum_{u \in V} d(u)}{m} + \left(1 - \frac{1}{m}\ri
   1. Set $A$: Timestamps where **all $m$ workers are busy**. The sum of lengths of intervals in $A$ is at most $\frac{\sum d(u)}{m}$.
   2. Set $B$: Timestamps where **at least one worker is idle**. In any active list schedule, if a worker is idle, no task can be ready. Therefore, the tasks executing during intervals in $B$ must form a directed chain in the DAG. The total duration of this chain cannot exceed the longest chain in the DAG, which is $CP$.
   3. Adding both components yields $C_{\max} \le \frac{\sum d}{m} + (1 - \frac{1}{m})CP$.
-- **Experimental Verification:** Tested across all 840 benchmark DAGs: **$0$ violations observed**, confirming Graham's bound holds strictly.
+- **Experimental Verification:** Tested across all 840 benchmark DAGs: **$0$ violations observed in the benchmark runs** ($C_{\text{greedy}} \le \frac{\sum d}{m} + (1 - \frac{1}{m})CP$).
 
 ### 4.4 Suboptimality Trace (`sample_data/greedy_suboptimal.json`)
 Greedy list scheduling does not look ahead to future worker availability. Consider 6 tasks forming 3 independent 2-task chains ($m=2$ workers):
