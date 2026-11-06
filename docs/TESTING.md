@@ -20,7 +20,7 @@ python -m pytest backend/tests -v
 | `backend/tests/test_topological.py` | 3 | Kahn's algorithm on chain, independent parallel, and diamond DAGs |
 | `backend/tests/test_critical_path.py` | 2 | Dynamic Programming forward/reverse passes, slack calculation, critical path reconstruction |
 | `backend/tests/test_greedy_scheduler.py` | 6 | Event-driven simulation, non-overlapping worker execution, precedence compliance, priority policies (CP, LPT, SPT), simultaneous completions, empty graphs |
-| `backend/tests/test_exact_schedulers.py` | 4 | Backtracking vs Branch & Bound matching optimal makespans, state pruning effectiveness, Graham anomaly verification (Greedy 10.0 vs BnB 9.0), search limit termination |
+| `backend/tests/test_exact_schedulers.py` | 4 | Backtracking vs Branch & Bound matching optimal makespans, state pruning effectiveness, Greedy suboptimality verification (Greedy 10.0 vs BnB 9.0), search limit termination |
 | `backend/tests/test_comparison_and_benchmarks.py` | 4 | Multi-algorithm comparison service, random DAG generator validity, seed reproducibility, benchmark engine execution |
 | `backend/tests/test_api.py` | 4 | FastAPI Phase 1 endpoints (`/`, `/workflow/validate`, `/workflow/topological-sort`, `/workflow/critical-path`) |
 | `backend/tests/test_scheduling_api.py` | 8 | FastAPI Phase 2 & 3 endpoints (`/schedule/greedy`, `/schedule/backtrack`, `/schedule/branch-and-bound`, `/schedule/compare`, `/workflow/random`, `/benchmark/run`, `/sample-workflows`, `/sample-workflows/{filename}`) |

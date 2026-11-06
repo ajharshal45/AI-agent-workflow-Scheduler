@@ -33,12 +33,6 @@ jobs:
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
             tests/test_main.cpp
 
-          g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -Ithird_party -o scheduler_server \
-            src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
-            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
-            src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
-            src/server.cpp -lpthread
-
       - name: Run Test Suite
         run: ./test_runner
 
@@ -69,3 +63,4 @@ jobs:
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
             src/server.cpp -lws2_32 -lmswsock -lcrypt32
           ls -la scheduler_server.exe
+
