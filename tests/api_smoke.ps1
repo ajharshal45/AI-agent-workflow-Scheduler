@@ -166,7 +166,7 @@ try {
     Write-Host " OK (Parsed null fields without crashing, makespan: $($nullRes.makespan))" -ForegroundColor Green
 
     # 8. Regression test suite for known makespans
-    Write-Host "[8/8] Testing Regression Guard for Known Makespans (m=1..4) ..." -NoNewline
+    Write-Host "[8/11] Testing Regression Guard for Known Makespans (m=1..4) ..." -NoNewline
     $regChecks = @(
         @{ file = "sample_data/diamond_workflow.json"; policy = "CRITICAL_PATH"; expected = @(20.0, 15.0, 15.0, 15.0) },
         @{ file = "sample_data/contention_workflow.json"; policy = "CRITICAL_PATH"; expected = @(31.0, 18.0, 16.0, 13.0) },
@@ -188,6 +188,79 @@ try {
         }
     }
     Write-Host " OK (All 20 regression instances matched expected values)" -ForegroundColor Green
+
+    # 9. LLM Slots Validation Checks
+    Write-Host "[9/11] Testing LLM Slot Validation (K=0 error, K>W warning) ..." -NoNewline
+    $k0Wf = @{
+        workflow_id = "test_k0"
+        name = "K0 Workflow"
+        number_of_workers = 2
+        k_llm_slots = 0
+        tasks = @(
+            @{ task_id = "T1"; name = "Task 1"; duration = 2.0; dependencies = @() }
+        )
+    } | ConvertTo-Json -Depth 5
+    $k0Failed = $false
+    try {
+        $null = Invoke-RestMethod -Uri "http://127.0.0.1:8000/workflow/validate" -Method Post -Body $k0Wf -ContentType "application/json"
+    } catch {
+        if ($_.Exception.Response.StatusCode.value__ -eq 400) { $k0Failed = $true }
+    }
+    if (-not $k0Failed) { throw "Expected K=0 to return HTTP 400" }
+
+    $kWarnWf = @{
+        workflow_id = "test_kwarn"
+        name = "K Warn Workflow"
+        number_of_workers = 2
+        k_llm_slots = 5
+        tasks = @(
+            @{ task_id = "T1"; name = "Task 1"; duration = 2.0; dependencies = @() }
+        )
+    } | ConvertTo-Json -Depth 5
+    $warnResp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/workflow/validate" -Method Post -Body $kWarnWf -ContentType "application/json"
+    if ($warnResp.warnings.Count -lt 1) { throw "Expected non-binding warning for K=5 > W=2" }
+    Write-Host " OK (K=0 rejected with 400, K>W gave warning)" -ForegroundColor Green
+
+    # 10. LLM Slot Greedy Scheduling on research_pipeline_llm.json
+    Write-Host "[10/11] Testing LLM Slot Scheduling on research_pipeline_llm.json (K=1 vs K=2) ..." -NoNewline
+    $rllmWf = Get-Content "sample_data/research_pipeline_llm.json" -Raw | ConvertFrom-Json
+    $rllmWf.k_llm_slots = 1
+    $reqK1 = @{ workflow = $rllmWf; priority_policy = "CRITICAL_PATH" } | ConvertTo-Json -Depth 10
+    $resK1 = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $reqK1 -ContentType "application/json"
+    if ([Math]::Abs($resK1.makespan - 36.0) -gt 1e-4) {
+        throw "Expected makespan 36.0 for K=1, got $($resK1.makespan)"
+    }
+
+    $rllmWf.k_llm_slots = 2
+    $reqK2 = @{ workflow = $rllmWf; priority_policy = "CRITICAL_PATH" } | ConvertTo-Json -Depth 10
+    $resK2 = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $reqK2 -ContentType "application/json"
+    if ([Math]::Abs($resK2.makespan - 27.0) -gt 1e-4) {
+        throw "Expected makespan 27.0 for K=2, got $($resK2.makespan)"
+    }
+    Write-Host " OK (K=1 gives 36.0, K=2 gives 27.0)" -ForegroundColor Green
+
+    # 11. Serial SGS with LFT and MINSLK policies
+    Write-Host "[11/11] Testing Serial SGS with LFT and MINSLK policies ..." -NoNewline
+    $serialReqLFT = @{
+        workflow = $rllmWf
+        priority_policy = "LFT"
+        scheme = "serial"
+    } | ConvertTo-Json -Depth 10
+    $serialResLFT = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $serialReqLFT -ContentType "application/json"
+    if ($serialResLFT.algorithm -ne "Serial SGS" -or $serialResLFT.makespan -lt $serialResLFT.precedence_lower_bound) {
+        throw "Serial SGS LFT failed: alg=$($serialResLFT.algorithm), makespan=$($serialResLFT.makespan)"
+    }
+
+    $serialReqMINSLK = @{
+        workflow = $rllmWf
+        priority_policy = "MINSLK"
+        scheme = "serial"
+    } | ConvertTo-Json -Depth 10
+    $serialResMINSLK = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $serialReqMINSLK -ContentType "application/json"
+    if ($serialResMINSLK.algorithm -ne "Serial SGS" -or $serialResMINSLK.makespan -lt $serialResMINSLK.precedence_lower_bound) {
+        throw "Serial SGS MINSLK failed: alg=$($serialResMINSLK.algorithm), makespan=$($serialResMINSLK.makespan)"
+    }
+    Write-Host " OK (Serial SGS with LFT & MINSLK executed successfully)" -ForegroundColor Green
 
     Write-Host "`n=================================================" -ForegroundColor Green
     Write-Host "     ALL API SMOKE TESTS PASSED CLEANLY (100%)    " -ForegroundColor Green

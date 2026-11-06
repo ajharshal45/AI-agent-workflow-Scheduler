@@ -59,13 +59,14 @@ export const api = {
     return handleResponse(res);
   },
 
-  async scheduleGreedy(workflow, priorityPolicy = 'CRITICAL_PATH') {
+  async scheduleGreedy(workflow, priorityPolicy = 'CRITICAL_PATH', scheme = 'parallel') {
     const res = await fetch(`${API_BASE}/schedule/greedy`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         workflow,
         priority_policy: priorityPolicy,
+        scheme: scheme,
       }),
     });
     return handleResponse(res);

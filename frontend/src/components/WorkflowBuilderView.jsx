@@ -30,11 +30,21 @@ export default function WorkflowBuilderView({
     duration: 5.0,
     dependencies: '',
     task_type: 'compute',
+    uses_llm: false,
   });
 
   const handleUpdateWorkerCount = (val) => {
     const num = Math.max(1, parseInt(val, 10) || 1);
     setWorkflow((prev) => ({ ...prev, number_of_workers: num }));
+  };
+
+  const handleUpdateKSlots = (val) => {
+    if (val === '' || val === null || val === undefined) {
+      setWorkflow((prev) => ({ ...prev, k_llm_slots: null }));
+    } else {
+      const num = Math.max(1, parseInt(val, 10) || 1);
+      setWorkflow((prev) => ({ ...prev, k_llm_slots: num }));
+    }
   };
 
   const handleUpdateTask = (index, field, value) => {
@@ -84,6 +94,7 @@ export default function WorkflowBuilderView({
           duration: parseFloat(newTask.duration) || 5.0,
           dependencies: deps,
           task_type: newTask.task_type || 'compute',
+          uses_llm: !!newTask.uses_llm,
         },
       ],
     }));
@@ -94,6 +105,7 @@ export default function WorkflowBuilderView({
       duration: 5.0,
       dependencies: '',
       task_type: 'compute',
+      uses_llm: false,
     });
   };
 
@@ -164,6 +176,22 @@ export default function WorkflowBuilderView({
               />
             </div>
 
+            {/* LLM Slot Capacity Input */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.04)', padding: '0.35rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+              <span style={{ fontSize: '0.9rem', color: '#c084fc' }}>⚡</span>
+              <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>LLM Slots (K):</label>
+              <input
+                type="number"
+                min="1"
+                max="16"
+                placeholder="Unset"
+                className="form-input"
+                style={{ width: '65px', padding: '0.25rem 0.5rem', textAlign: 'center' }}
+                value={workflow?.k_llm_slots !== undefined && workflow?.k_llm_slots !== null ? workflow.k_llm_slots : ''}
+                onChange={(e) => handleUpdateKSlots(e.target.value)}
+              />
+            </div>
+
             {/* Built-in Preset Dropdown */}
             <select
               className="form-select"
@@ -203,6 +231,7 @@ export default function WorkflowBuilderView({
                 <th style={{ width: '120px' }}>Duration (s)</th>
                 <th>Dependencies (IDs separated by comma)</th>
                 <th style={{ width: '130px' }}>Role / Type</th>
+                <th style={{ width: '85px', textAlign: 'center' }}>Uses LLM</th>
                 <th style={{ width: '80px', textAlign: 'center' }}>Action</th>
               </tr>
             </thead>
@@ -258,6 +287,15 @@ export default function WorkflowBuilderView({
                     />
                   </td>
                   <td style={{ textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={!!task.uses_llm}
+                      onChange={(e) => handleUpdateTask(idx, 'uses_llm', e.target.checked)}
+                      style={{ accentColor: '#a855f7', width: 16, height: 16, cursor: 'pointer' }}
+                      title="Toggle LLM slot requirement"
+                    />
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
                     <button
                       className="btn btn-danger btn-sm"
                       title="Delete task"
@@ -270,7 +308,7 @@ export default function WorkflowBuilderView({
               ))}
               {workflow?.tasks?.length === 0 && (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
                     No tasks currently in workflow. Add tasks below or load a preset.
                   </td>
                 </tr>
@@ -322,6 +360,15 @@ export default function WorkflowBuilderView({
               className="form-input mono"
               value={newTask.dependencies}
               onChange={(e) => setNewTask({ ...newTask, dependencies: e.target.value })}
+            />
+          </div>
+          <div className="form-group" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minWidth: '70px', paddingBottom: '0.25rem' }}>
+            <label className="form-label" style={{ marginBottom: '0.4rem', fontSize: '0.75rem' }}>LLM Slot?</label>
+            <input
+              type="checkbox"
+              checked={newTask.uses_llm}
+              onChange={(e) => setNewTask({ ...newTask, uses_llm: e.target.checked })}
+              style={{ accentColor: '#a855f7', width: 18, height: 18, cursor: 'pointer' }}
             />
           </div>
           <button type="submit" className="btn btn-primary" style={{ height: '38px' }}>

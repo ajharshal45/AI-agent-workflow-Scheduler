@@ -149,12 +149,12 @@ export default function App() {
   };
 
   // Handler: Run Gantt Schedule
-  const handleRunSchedule = async (algorithm, policy) => {
+  const handleRunSchedule = async (algorithm, policy, scheme = 'parallel') => {
     setLoading(true);
     setGlobalError(null);
     try {
       if (algorithm === 'greedy') {
-        const res = await api.scheduleGreedy(workflow, policy);
+        const res = await api.scheduleGreedy(workflow, policy, scheme);
         setActiveSchedule(res);
         setGreedySchedule(res);
       } else if (algorithm === 'branch_and_bound') {

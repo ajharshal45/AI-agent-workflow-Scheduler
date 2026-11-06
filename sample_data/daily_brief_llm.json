@@ -1,0 +1,81 @@
+{
+  "workflow_id": "daily_brief_llm",
+  "name": "Daily AI News Briefing",
+  "number_of_workers": 2,
+  "k_llm_slots": 1,
+  "tasks": [
+    {
+      "task_id": "rss_fetch",
+      "name": "Fetch RSS Feeds",
+      "duration": 2.0,
+      "dependencies": [],
+      "uses_llm": false,
+      "task_type": "fetch"
+    },
+    {
+      "task_id": "tweet_fetch",
+      "name": "Fetch Social Tweets",
+      "duration": 2.0,
+      "dependencies": [],
+      "uses_llm": false,
+      "task_type": "fetch"
+    },
+    {
+      "task_id": "read_notes",
+      "name": "Read Local Research Notes",
+      "duration": 1.0,
+      "dependencies": [],
+      "uses_llm": false,
+      "task_type": "io"
+    },
+    {
+      "task_id": "llm_filter_rss",
+      "name": "LLM Filter RSS Items",
+      "duration": 3.0,
+      "dependencies": ["rss_fetch"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "llm_filter_tweets",
+      "name": "LLM Filter Tweets",
+      "duration": 3.0,
+      "dependencies": ["tweet_fetch"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "local_dedup",
+      "name": "Rule-based Deduplication",
+      "duration": 2.0,
+      "dependencies": ["read_notes"],
+      "uses_llm": false,
+      "task_type": "compute"
+    },
+    {
+      "task_id": "llm_extract_key_events",
+      "name": "LLM Key Events Extractor",
+      "duration": 4.0,
+      "dependencies": ["llm_filter_rss", "local_dedup"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "llm_combine_brief",
+      "name": "LLM Daily Executive Summary",
+      "duration": 5.0,
+      "dependencies": ["llm_filter_tweets", "llm_extract_key_events"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "llm_format_email",
+      "name": "LLM Email Formatting & Tone Polish",
+      "duration": 2.0,
+      "dependencies": ["llm_combine_brief"],
+      "uses_llm": true,
+      "task_type": "llm"
+    }
+  ]
+}
+

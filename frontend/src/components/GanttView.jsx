@@ -9,6 +9,7 @@ export default function GanttView({
 }) {
   const [selectedAlgorithm, setSelectedAlgorithm] = useState('greedy');
   const [selectedPolicy, setSelectedPolicy] = useState('CRITICAL_PATH');
+  const [selectedScheme, setSelectedScheme] = useState('parallel');
 
   const tasks = activeSchedule?.tasks || [];
   const makespan = activeSchedule?.makespan || 0;
@@ -16,7 +17,7 @@ export default function GanttView({
   const workerList = Array.from({ length: numWorkers }, (_, i) => `W${i + 1}`);
 
   const handleExecute = () => {
-    onRunSchedule(selectedAlgorithm, selectedPolicy);
+    onRunSchedule(selectedAlgorithm, selectedPolicy, selectedScheme);
   };
 
   // Group tasks by worker
@@ -63,20 +64,36 @@ export default function GanttView({
             </div>
 
             {selectedAlgorithm === 'greedy' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>Priority:</label>
-                <select
-                  className="form-select"
-                  value={selectedPolicy}
-                  onChange={(e) => setSelectedPolicy(e.target.value)}
-                >
-                  <option value="CRITICAL_PATH">Critical Path (Bottom-Level)</option>
-                  <option value="LPT">LPT (Longest Processing Time)</option>
-                  <option value="SPT">SPT (Shortest Processing Time)</option>
-                  <option value="FIFO">FIFO (Topological Order)</option>
-                  <option value="LIST">LIST (Input Order / Graham List)</option>
-                </select>
-              </div>
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>Scheme:</label>
+                  <select
+                    className="form-select"
+                    value={selectedScheme}
+                    onChange={(e) => setSelectedScheme(e.target.value)}
+                  >
+                    <option value="parallel">Parallel (Greedy Event-Driven)</option>
+                    <option value="serial">Serial (Serial SGS)</option>
+                  </select>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600 }}>Priority:</label>
+                  <select
+                    className="form-select"
+                    value={selectedPolicy}
+                    onChange={(e) => setSelectedPolicy(e.target.value)}
+                  >
+                    <option value="CRITICAL_PATH">Critical Path (Bottom-Level)</option>
+                    <option value="LPT">LPT (Longest Processing Time)</option>
+                    <option value="SPT">SPT (Shortest Processing Time)</option>
+                    <option value="FIFO">FIFO (Topological Order)</option>
+                    <option value="LIST">LIST (Input Order / Graham List)</option>
+                    <option value="LFT">LFT (Latest Finish Time)</option>
+                    <option value="MINSLK">MINSLK (Minimum Slack)</option>
+                  </select>
+                </div>
+              </>
             )}
 
             <button className="btn btn-primary" onClick={handleExecute} disabled={loading}>
@@ -195,14 +212,17 @@ export default function GanttView({
                       return (
                         <div
                           key={t.task_id}
-                          className={`gantt-block ${isCrit ? 'critical' : 'normal'}`}
+                          className={`gantt-block ${isCrit ? 'critical' : (t.uses_llm ? 'llm' : 'normal')}`}
                           style={{
                             left: `${leftPct}%`,
                             width: `${Math.max(widthPct, 2)}%`,
+                            ...(t.uses_llm && !isCrit ? { background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.4), rgba(147, 51, 234, 0.6))', borderColor: '#a855f7' } : {})
                           }}
-                          title={`[${t.task_id}] ${t.name}: ${t.start_time}s -> ${t.finish_time}s (dur ${t.duration}s)`}
+                          title={`[${t.task_id}] ${t.name}: ${t.start_time}s -> ${t.finish_time}s (dur ${t.duration}s)${t.uses_llm ? ' [LLM Slot]' : ''}`}
                         >
-                          <span style={{ fontFamily: 'var(--font-mono)' }}>[{t.task_id}]</span>
+                          <span style={{ fontFamily: 'var(--font-mono)' }}>
+                            [{t.task_id}]{t.uses_llm && <span style={{ marginLeft: 3, fontSize: '0.65rem', color: '#c084fc' }} title="Consumes LLM slot">⚡LLM</span>}
+                          </span>
                           <span style={{ opacity: 0.85, fontSize: '0.7rem' }}>{t.duration}s</span>
                         </div>
                       );

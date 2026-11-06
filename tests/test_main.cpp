@@ -11,6 +11,7 @@
 #include "topo_sort.hpp"
 #include "critical_path.hpp"
 #include "greedy.hpp"
+#include "serial_sgs.hpp"
 #include "backtrack.hpp"
 #include "bnb.hpp"
 #include "schedule_checker.hpp"
@@ -499,6 +500,192 @@ void test_json_null_handling() {
     std::cout << "  -> JSON Null-Safety Test PASSED.\n";
 }
 
+void test_task3_llm_slots_and_serial_sgs() {
+    std::cout << "[TEST] Running Task 3 LLM-slot, Serial SGS, LFT/MINSLK, and Skip-Case Tests...\n";
+
+    // 1. Validator tests for K
+    {
+        Workflow wf_k0;
+        wf_k0.workflow_id = "test_k0";
+        wf_k0.number_of_workers = 2;
+        wf_k0.k_llm_slots = 0;
+        wf_k0.tasks.push_back({"T1", "T1", 2.0, {}, 0, "default", 0, false});
+        ValidationResult res_k0 = Validator::validate(wf_k0);
+        TEST_ASSERT(!res_k0.valid, "Validator must reject k_llm_slots = 0");
+
+        Workflow wf_k_neg = wf_k0;
+        wf_k_neg.k_llm_slots = -1;
+        ValidationResult res_neg = Validator::validate(wf_k_neg);
+        TEST_ASSERT(!res_neg.valid, "Validator must reject negative k_llm_slots");
+
+        Workflow wf_k_warn = wf_k0;
+        wf_k_warn.k_llm_slots = 4; // K=4 > W=2
+        ValidationResult res_warn = Validator::validate(wf_k_warn);
+        TEST_ASSERT(res_warn.valid, "Validator must accept K > W");
+        TEST_ASSERT(!res_warn.warnings.empty(), "Validator must generate a non-binding warning when K > W");
+    }
+
+    // 2. Blocked-LLM-task skip case
+    // Worker 1 starts high-priority LLM Task A.
+    // Task B is high-priority LLM task, but K=1 slots are occupied.
+    // Task C is non-LLM task and MUST be scheduled on idle Worker 2 at t=0 without waiting for Task B.
+    {
+        Workflow wf_skip;
+        wf_skip.workflow_id = "skip_case";
+        wf_skip.number_of_workers = 2;
+        wf_skip.k_llm_slots = 1;
+        wf_skip.tasks = {
+            {"TaskA", "LLM Task A", 10.0, {}, 10, "llm", 0, true},
+            {"TaskB", "LLM Task B", 5.0,  {}, 8,  "llm", 1, true},
+            {"TaskC", "Non-LLM Task C", 3.0, {}, 5, "compute", 2, false}
+        };
+
+        DAG dag(wf_skip.tasks);
+        ScheduleResult res_skip = GreedyScheduler::schedule(wf_skip, PriorityPolicy::LIST, &dag);
+
+        double start_c = -1.0;
+        double start_b = -1.0;
+        for (const auto& st : res_skip.tasks) {
+            if (st.task_id == "TaskC") start_c = st.start_time;
+            if (st.task_id == "TaskB") start_b = st.start_time;
+        }
+
+        TEST_ASSERT(std::abs(start_c - 0.0) < 1e-9,
+                    "Task C (non-LLM) must start at t=0 on Worker 2 while Task B is blocked by LLM slot limit");
+        TEST_ASSERT(start_b >= 10.0 - 1e-9,
+                    "Task B (LLM) must wait until Task A completes and releases slot at t=10");
+        std::string err;
+        TEST_ASSERT(ScheduleChecker::verify(dag, wf_skip.number_of_workers, res_skip, err, wf_skip.k_llm_slots),
+                    "ScheduleChecker must verify skip-case schedule without resource violations");
+    }
+
+    // 3. Hand-computed expectations on research_pipeline_llm.json for K=1, 2, 4
+    //
+    // Workflow structure (W=2):
+    // wiki1(d=2, non-LLM), wiki2(d=2, non-LLM), arxiv1(d=3, non-LLM), arxiv2(d=3, non-LLM)
+    // sum1(d=4, LLM, dep: wiki1), sum2(d=4, LLM, dep: wiki2),
+    // sum3(d=5, LLM, dep: arxiv1), sum4(d=5, LLM, dep: arxiv2)
+    // merge(d=4, LLM, dep: sum1..4) -> write(d=6, non-LLM) -> review(d=3, LLM)
+    //
+    // Under CRITICAL_PATH:
+    // [0, 3]: arxiv1 and arxiv2 run on W1, W2.
+    // [3, 5]: wiki1 and wiki2 run on W1, W2.
+    // At t=5, all 4 sum tasks become ready: sum3, sum4 (d=5), sum1, sum2 (d=4).
+    //
+    // Case K=1:
+    // Only 1 LLM task runs at a time:
+    //   sum3: [5, 10]
+    //   sum4: [10, 15]
+    //   sum1: [15, 19]
+    //   sum2: [19, 23]
+    //   merge: [23, 27]
+    //   write: [27, 33]
+    //   review: [33, 36]
+    // Expected makespan = 36.0.
+    //
+    // Case K=2:
+    // 2 LLM tasks run concurrently:
+    //   sum3 on W1 [5, 10], sum4 on W2 [5, 10]
+    //   sum1 on W1 [10, 14], sum2 on W2 [10, 14]
+    //   merge on W1 [14, 18]
+    //   write on W1 [18, 24]
+    //   review on W1 [24, 27]
+    // Expected makespan = 27.0.
+    //
+    // Case K=4:
+    // Since W=2, at most 2 workers exist. LLM slots >= 2 do not constrain beyond worker capacity.
+    // Expected makespan = 27.0.
+    {
+        Workflow wf_base = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+        DAG dag(wf_base.tasks);
+        std::string err;
+
+        // Run K=1
+        Workflow wf_k1 = wf_base;
+        wf_k1.k_llm_slots = 1;
+        ScheduleResult res_k1 = GreedyScheduler::schedule(wf_k1, PriorityPolicy::CRITICAL_PATH, &dag);
+        TEST_ASSERT(std::abs(res_k1.makespan - 36.0) < 1e-9,
+                    "research_pipeline_llm with K=1 must have makespan exactly 36.0");
+        TEST_ASSERT(ScheduleChecker::verify(dag, wf_k1.number_of_workers, res_k1, err, wf_k1.k_llm_slots),
+                    "ScheduleChecker must pass for K=1");
+
+        // Verify pairwise: with K=1, no two LLM tasks ever overlap
+        for (size_t i = 0; i < res_k1.tasks.size(); ++i) {
+            for (size_t j = i + 1; j < res_k1.tasks.size(); ++j) {
+                if (res_k1.tasks[i].uses_llm && res_k1.tasks[j].uses_llm) {
+                    bool overlap = (res_k1.tasks[i].start_time < res_k1.tasks[j].finish_time - 1e-9) &&
+                                   (res_k1.tasks[j].start_time < res_k1.tasks[i].finish_time - 1e-9);
+                    TEST_ASSERT(!overlap, "With K=1, no two LLM tasks may overlap in time");
+                }
+            }
+        }
+
+        // Run K=2
+        Workflow wf_k2 = wf_base;
+        wf_k2.k_llm_slots = 2;
+        ScheduleResult res_k2 = GreedyScheduler::schedule(wf_k2, PriorityPolicy::CRITICAL_PATH, &dag);
+        TEST_ASSERT(std::abs(res_k2.makespan - 27.0) < 1e-9,
+                    "research_pipeline_llm with K=2 must have makespan exactly 27.0");
+        TEST_ASSERT(ScheduleChecker::verify(dag, wf_k2.number_of_workers, res_k2, err, wf_k2.k_llm_slots),
+                    "ScheduleChecker must pass for K=2");
+
+        // Run K=4
+        Workflow wf_k4 = wf_base;
+        wf_k4.k_llm_slots = 4;
+        ScheduleResult res_k4 = GreedyScheduler::schedule(wf_k4, PriorityPolicy::CRITICAL_PATH, &dag);
+        TEST_ASSERT(std::abs(res_k4.makespan - 27.0) < 1e-9,
+                    "research_pipeline_llm with K=4 must match K=2 (makespan 27.0) due to W=2 cap");
+        TEST_ASSERT(ScheduleChecker::verify(dag, wf_k4.number_of_workers, res_k4, err, wf_k4.k_llm_slots),
+                    "ScheduleChecker must pass for K=4");
+
+        // Run with K unset
+        Workflow wf_unset = wf_base;
+        wf_unset.k_llm_slots = std::nullopt;
+        ScheduleResult res_unset = GreedyScheduler::schedule(wf_unset, PriorityPolicy::CRITICAL_PATH, &dag);
+        TEST_ASSERT(std::abs(res_unset.makespan - 27.0) < 1e-9,
+                    "Unconstrained K must allow up to W workers and produce makespan 27.0");
+    }
+
+    // 4. Priority Rules: LFT and MINSLK
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+        DAG dag(wf.tasks);
+        std::string err;
+
+        ScheduleResult res_lft = GreedyScheduler::schedule(wf, PriorityPolicy::LFT, &dag);
+        TEST_ASSERT(ScheduleChecker::verify(dag, wf.number_of_workers, res_lft, err, wf.k_llm_slots),
+                    "Greedy with LFT must produce a valid schedule");
+        TEST_ASSERT(res_lft.makespan >= res_lft.lower_bound - 1e-9,
+                    "LFT makespan cannot be less than lower bound");
+
+        ScheduleResult res_minslk = GreedyScheduler::schedule(wf, PriorityPolicy::MINSLK, &dag);
+        TEST_ASSERT(ScheduleChecker::verify(dag, wf.number_of_workers, res_minslk, err, wf.k_llm_slots),
+                    "Greedy with MINSLK must produce a valid schedule");
+        TEST_ASSERT(res_minslk.makespan >= res_minslk.lower_bound - 1e-9,
+                    "MINSLK makespan cannot be less than lower bound");
+    }
+
+    // 5. Serial Schedule Generation Scheme (Serial SGS)
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+        DAG dag(wf.tasks);
+        std::string err;
+
+        for (auto pol : {PriorityPolicy::CRITICAL_PATH, PriorityPolicy::LPT, PriorityPolicy::SPT,
+                         PriorityPolicy::FIFO, PriorityPolicy::LIST, PriorityPolicy::LFT, PriorityPolicy::MINSLK}) {
+            ScheduleResult res_serial = SerialSGS::schedule(wf, pol, &dag);
+            TEST_ASSERT(ScheduleChecker::verify(dag, wf.number_of_workers, res_serial, err, wf.k_llm_slots),
+                        "Serial SGS must satisfy all worker and LLM slot constraints");
+            TEST_ASSERT(res_serial.makespan >= res_serial.lower_bound - 1e-9,
+                        "Serial SGS makespan is never below the lower bound");
+            TEST_ASSERT(res_serial.tasks.size() == wf.tasks.size(),
+                        "Serial SGS must schedule every task");
+        }
+    }
+
+    std::cout << "  -> Task 3 LLM Slots and Serial SGS Tests PASSED.\n";
+}
+
 int main() {
     std::cout << "===================================================================\n";
     std::cout << "          COMPREHENSIVE UNIT & INTEGRATION TEST SUITE\n";
@@ -514,6 +701,7 @@ int main() {
     test_graham_anomaly();
     test_regression_known_makespans();
     test_json_null_handling();
+    test_task3_llm_slots_and_serial_sgs();
 
     std::cout << "\n===================================================================\n";
     std::cout << "                ALL TESTS PASSED CLEANLY (100%)\n";
