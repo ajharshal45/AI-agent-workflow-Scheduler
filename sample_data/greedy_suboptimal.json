@@ -1,6 +1,6 @@
 {
   "workflow_id": "greedy_suboptimal_01",
-  "name": "Greedy Suboptimal Demonstration (Graham Anomaly)",
+  "name": "Greedy Suboptimal Demonstration",
   "number_of_workers": 2,
   "tasks": [
     {

@@ -222,20 +222,25 @@ Workflow WorkflowReader::parse_json(const std::string& json_content) {
     }
 
     Workflow wf;
-    wf.workflow_id = root["workflow_id"].str_val.empty() ? "workflow" : root["workflow_id"].str_val;
-    wf.name = root["name"].str_val.empty() ? wf.workflow_id : root["name"].str_val;
-    wf.number_of_workers = root.has("number_of_workers") ? static_cast<int>(root["number_of_workers"].num_val) : 1;
+    wf.workflow_id = (root.has("workflow_id") && root["workflow_id"].type == JsonType::String && !root["workflow_id"].str_val.empty())
+                     ? root["workflow_id"].str_val : "workflow";
+    wf.name = (root.has("name") && root["name"].type == JsonType::String && !root["name"].str_val.empty())
+              ? root["name"].str_val : wf.workflow_id;
+    wf.number_of_workers = (root.has("number_of_workers") && root["number_of_workers"].type == JsonType::Number)
+                           ? static_cast<int>(root["number_of_workers"].num_val) : 1;
+    if (wf.number_of_workers < 1) wf.number_of_workers = 1;
 
     const JsonValue& tasks_arr = root["tasks"];
     if (tasks_arr.type == JsonType::Array) {
         int order = 0;
         for (const auto& item : tasks_arr.arr_val) {
+            if (item.type != JsonType::Object) continue;
             Task t;
-            t.task_id = item["task_id"].str_val;
-            t.name = item.has("name") ? item["name"].str_val : t.task_id;
-            t.duration = item.has("duration") ? item["duration"].num_val : 1.0;
-            t.priority = item.has("priority") ? static_cast<int>(item["priority"].num_val) : 0;
-            t.task_type = item.has("task_type") ? item["task_type"].str_val : "compute";
+            t.task_id = (item.has("task_id") && item["task_id"].type == JsonType::String) ? item["task_id"].str_val : "";
+            t.name = (item.has("name") && item["name"].type == JsonType::String && !item["name"].str_val.empty()) ? item["name"].str_val : t.task_id;
+            t.duration = (item.has("duration") && item["duration"].type == JsonType::Number) ? item["duration"].num_val : 1.0;
+            t.priority = (item.has("priority") && item["priority"].type == JsonType::Number) ? static_cast<int>(item["priority"].num_val) : 0;
+            t.task_type = (item.has("task_type") && item["task_type"].type == JsonType::String) ? item["task_type"].str_val : "compute";
             t.input_order = order++;
 
             const JsonValue& deps_arr = item["dependencies"];

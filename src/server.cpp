@@ -34,6 +34,18 @@ using json = nlohmann::json;
 
 namespace {
 
+template<typename T>
+T get_field(const json& j, const std::string& key, const T& default_val) {
+    if (!j.contains(key) || j[key].is_null()) {
+        return default_val;
+    }
+    try {
+        return j[key].get<T>();
+    } catch (...) {
+        return default_val;
+    }
+}
+
 void send_error(httplib::Response& res, int status, const std::string& message, const std::vector<std::string>& errors = {}) {
     json j;
     j["detail"]["message"] = message;
@@ -44,20 +56,21 @@ void send_error(httplib::Response& res, int status, const std::string& message, 
 
 Workflow parse_workflow(const json& j) {
     Workflow wf;
-    wf.workflow_id = j.value("workflow_id", "workflow_01");
-    wf.name = j.value("name", "Workflow");
-    wf.number_of_workers = j.value("number_of_workers", 1);
+    wf.workflow_id = get_field<std::string>(j, "workflow_id", "workflow_01");
+    wf.name = get_field<std::string>(j, "name", "Workflow");
+    wf.number_of_workers = get_field<int>(j, "number_of_workers", 1);
     if (wf.number_of_workers < 1) wf.number_of_workers = 1;
 
     if (j.contains("tasks") && j["tasks"].is_array()) {
         int order = 0;
         for (const auto& item : j["tasks"]) {
+            if (!item.is_object()) continue;
             Task t;
-            t.task_id = item.value("task_id", "");
-            t.name = item.value("name", t.task_id);
-            t.duration = item.value("duration", 1.0);
-            t.priority = item.value("priority", 0);
-            t.task_type = item.value("task_type", "default");
+            t.task_id = get_field<std::string>(item, "task_id", "");
+            t.name = get_field<std::string>(item, "name", t.task_id);
+            t.duration = get_field<double>(item, "duration", 1.0);
+            t.priority = get_field<int>(item, "priority", 0);
+            t.task_type = get_field<std::string>(item, "task_type", "default");
             t.input_order = order++;
             if (item.contains("dependencies") && item["dependencies"].is_array()) {
                 for (const auto& dep : item["dependencies"]) {
@@ -334,7 +347,7 @@ void start_scheduler_server(const std::string& host, int port) {
                 return;
             }
 
-            std::string policy_str = req_json.value("priority_policy", "CRITICAL_PATH");
+            std::string policy_str = get_field<std::string>(req_json, "priority_policy", "CRITICAL_PATH");
             DAG dag(wf.tasks);
             ScheduleResult s_res = GreedyScheduler::schedule(wf, parse_policy(policy_str), &dag);
 
@@ -366,8 +379,8 @@ void start_scheduler_server(const std::string& host, int port) {
                 return;
             }
 
-            long long max_states = req_json.value("max_states", 50000LL);
-            double time_limit = req_json.value("time_limit_sec", 5.0);
+            long long max_states = get_field<long long>(req_json, "max_states", 50000LL);
+            double time_limit = get_field<double>(req_json, "time_limit_sec", 5.0);
 
             DAG dag(wf.tasks);
             ScheduleResult s_res = BacktrackScheduler::schedule(wf, max_states, time_limit, &dag);
@@ -400,8 +413,8 @@ void start_scheduler_server(const std::string& host, int port) {
                 return;
             }
 
-            long long max_states = req_json.value("max_states", 50000LL);
-            double time_limit = req_json.value("time_limit_sec", 5.0);
+            long long max_states = get_field<long long>(req_json, "max_states", 50000LL);
+            double time_limit = get_field<double>(req_json, "time_limit_sec", 5.0);
 
             DAG dag(wf.tasks);
             ScheduleResult s_res = BranchAndBoundScheduler::schedule(wf, max_states, time_limit, &dag);
@@ -434,8 +447,8 @@ void start_scheduler_server(const std::string& host, int port) {
                 return;
             }
 
-            long long max_states = req_json.value("max_states", 20000LL);
-            double time_limit = req_json.value("time_limit_sec", 3.0);
+            long long max_states = get_field<long long>(req_json, "max_states", 20000LL);
+            double time_limit = get_field<double>(req_json, "time_limit_sec", 3.0);
 
             DAG dag(wf.tasks);
             CriticalPathResult cp_res = CriticalPathAnalyzer::analyze(dag);
@@ -547,12 +560,12 @@ void start_scheduler_server(const std::string& host, int port) {
         try {
             json req_json = req.body.empty() ? json::object() : json::parse(req.body);
 
-            int n = req_json.value("num_tasks", 8);
-            double density = req_json.value("dependency_density", 0.3);
-            double min_d = req_json.value("min_duration", 1.0);
-            double max_d = req_json.value("max_duration", 15.0);
-            int m = req_json.value("number_of_workers", 2);
-            unsigned int seed = req_json.value("seed", 42u);
+            int n = get_field<int>(req_json, "num_tasks", 8);
+            double density = get_field<double>(req_json, "dependency_density", 0.3);
+            double min_d = get_field<double>(req_json, "min_duration", 1.0);
+            double max_d = get_field<double>(req_json, "max_duration", 15.0);
+            int m = get_field<int>(req_json, "number_of_workers", 2);
+            unsigned int seed = get_field<unsigned int>(req_json, "seed", 42u);
 
             Workflow wf = RandomDAGGenerator::generate(n, density, m, min_d, max_d, seed);
 
@@ -574,13 +587,13 @@ void start_scheduler_server(const std::string& host, int port) {
         try {
             json req_json = json::parse(req.body);
 
-            std::vector<int> task_counts = req_json.value("task_counts", std::vector<int>{5, 8, 12});
-            std::vector<int> worker_counts = req_json.value("worker_counts", std::vector<int>{2, 3});
-            std::vector<double> densities = req_json.value("dependency_densities", std::vector<double>{0.25, 0.5});
-            std::vector<std::string> algorithms = req_json.value("algorithms", std::vector<std::string>{"greedy_critical_path", "greedy_lpt", "branch_and_bound"});
-            int reps = req_json.value("repetitions", 1);
-            unsigned int base_seed = req_json.value("seed", 42u);
-            long long bt_limit = req_json.value("backtrack_state_limit", 10000LL);
+            std::vector<int> task_counts = get_field<std::vector<int>>(req_json, "task_counts", std::vector<int>{5, 8, 12});
+            std::vector<int> worker_counts = get_field<std::vector<int>>(req_json, "worker_counts", std::vector<int>{2, 3});
+            std::vector<double> densities = get_field<std::vector<double>>(req_json, "dependency_densities", std::vector<double>{0.25, 0.5});
+            std::vector<std::string> algorithms = get_field<std::vector<std::string>>(req_json, "algorithms", std::vector<std::string>{"greedy_critical_path", "greedy_lpt", "branch_and_bound"});
+            int reps = get_field<int>(req_json, "repetitions", 1);
+            unsigned int base_seed = get_field<unsigned int>(req_json, "seed", 42u);
+            long long bt_limit = get_field<long long>(req_json, "backtrack_state_limit", 10000LL);
 
             auto start_time = std::chrono::steady_clock::now();
             json results_arr = json::array();
@@ -742,10 +755,10 @@ void start_scheduler_server(const std::string& host, int port) {
                             json data = json::parse(f);
                             json s;
                             s["filename"] = fname;
-                            s["workflow_id"] = data.value("workflow_id", fname);
-                            s["name"] = data.value("name", fname);
+                            s["workflow_id"] = get_field<std::string>(data, "workflow_id", fname);
+                            s["name"] = get_field<std::string>(data, "name", fname);
                             s["tasks_count"] = data.contains("tasks") && data["tasks"].is_array() ? data["tasks"].size() : 0;
-                            s["number_of_workers"] = data.value("number_of_workers", 2);
+                            s["number_of_workers"] = get_field<int>(data, "number_of_workers", 2);
                             samples.push_back(s);
                         } catch (...) {
                             // Skip unparseable files
