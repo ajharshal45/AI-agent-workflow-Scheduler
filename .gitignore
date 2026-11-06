@@ -46,6 +46,15 @@ dist-ssr/
 *.exe
 *.o
 *.obj
+*.dll
+*.zip
+
+# Generated outputs
+results.csv
+bench_plot.svg
+dag.svg
+gantt.svg
+compare.html
 
 # IDE / System files
 .vscode/

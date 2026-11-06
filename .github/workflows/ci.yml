@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+    branches: [ "**" ]
+
+jobs:
+  ubuntu-build-test:
+    name: Build & Test (Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential
+
+      - name: Compile CLI and Test Runner
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -o scheduler \
+            src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
+            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
+            src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
+            src/main.cpp
+
+          g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -o test_runner \
+            src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
+            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
+            src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
+            tests/test_main.cpp
+
+          g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -Ithird_party -o scheduler_server \
+            src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
+            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
+            src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
+            src/server.cpp -lpthread
+
+      - name: Run Test Suite
+        run: ./test_runner
+
+  windows-build-server:
+    name: Build Server (Windows MSYS2/MinGW)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-make
+
+      - name: Build scheduler_server with MinGW
+        shell: msys2 {0}
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ \
+            -Iinclude -Ithird_party -o scheduler_server.exe \
+            src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
+            src/critical_path.cpp src/greedy.cpp src/backtrack.cpp src/bnb.cpp \
+            src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
+            src/server.cpp -lws2_32 -lmswsock -lcrypt32
+          ls -la scheduler_server.exe
