@@ -303,7 +303,7 @@ try {
     Write-Host "[13/13] Testing Branch and Bound with K slots (W=2, K=1 -> 33) ..." -NoNewline
     $rllmWfK1 = Get-Content "sample_data/research_pipeline_llm.json" -Raw | ConvertFrom-Json
     $rllmWfK1.k_llm_slots = 1
-    $bnbReq = @{ workflow = $rllmWfK1 } | ConvertTo-Json -Depth 10
+    $bnbReq = @{ workflow = $rllmWfK1; max_states = 300000 } | ConvertTo-Json -Depth 10
     $bnbRes = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/branch-and-bound" -Method Post -Body $bnbReq -ContentType "application/json"
     if ([Math]::Abs($bnbRes.makespan - 33.0) -gt 1e-4 -or -not $bnbRes.optimality_proven) {
         throw "BnB W=2 K=1 failed: expected makespan 33.0 and proven optimal, got $($bnbRes.makespan), proven=$($bnbRes.optimality_proven)"

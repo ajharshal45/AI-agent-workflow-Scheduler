@@ -9,7 +9,7 @@ class BranchAndBoundScheduler {
 public:
     static ScheduleResult schedule(
         const Workflow& workflow,
-        long long max_states = 50000,
+        long long max_states = 300000,
         double time_limit_sec = 5.0,
         const DAG* prebuilt_dag = nullptr,
         bool enable_llm_bound = true,

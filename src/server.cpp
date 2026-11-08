@@ -406,7 +406,7 @@ void start_scheduler_server(const std::string& host, int port) {
                 return;
             }
 
-            long long max_states = get_field<long long>(req_json, "max_states", 50000LL);
+            long long max_states = get_field<long long>(req_json, "max_states", 300000LL);
             double time_limit = get_field<double>(req_json, "time_limit_sec", 5.0);
 
             DAG dag(wf.tasks);
@@ -440,7 +440,7 @@ void start_scheduler_server(const std::string& host, int port) {
                 return;
             }
 
-            long long max_states = get_field<long long>(req_json, "max_states", 50000LL);
+            long long max_states = get_field<long long>(req_json, "max_states", 300000LL);
             double time_limit = get_field<double>(req_json, "time_limit_sec", 5.0);
 
             DAG dag(wf.tasks);

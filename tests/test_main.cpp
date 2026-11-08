@@ -1007,7 +1007,7 @@ void test_task4_known_values() {
         wf.k_llm_slots = 1;
         DAG dag1(wf.tasks);
         ScheduleResult greedy_k1 = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag1);
-        ScheduleResult bnb_k1 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag1);
+        ScheduleResult bnb_k1 = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag1);
         TEST_ASSERT(std::abs(greedy_k1.makespan - 36.0) < 1e-9, "Greedy CRITICAL_PATH on W=2, K=1 gives 36");
         TEST_ASSERT(std::abs(bnb_k1.makespan - 33.0) < 1e-9, "BnB on W=2, K=1 must have optimum 33");
         TEST_ASSERT(bnb_k1.optimality_proven, "BnB on W=2, K=1 must be proven optimal");
@@ -1015,7 +1015,7 @@ void test_task4_known_values() {
         // K=2: optimum 27
         wf.k_llm_slots = 2;
         DAG dag2(wf.tasks);
-        ScheduleResult bnb_k2 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag2);
+        ScheduleResult bnb_k2 = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag2);
         TEST_ASSERT(std::abs(bnb_k2.makespan - 27.0) < 1e-9, "BnB on W=2, K=2 must have optimum 27");
         TEST_ASSERT(bnb_k2.optimality_proven, "BnB on W=2, K=2 must be proven optimal");
     }
@@ -1028,28 +1028,28 @@ void test_task4_known_values() {
         // K=1: optimum 33
         wf.k_llm_slots = 1;
         DAG dag1(wf.tasks);
-        ScheduleResult bnb_w4_k1 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag1);
+        ScheduleResult bnb_w4_k1 = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag1);
         TEST_ASSERT(std::abs(bnb_w4_k1.makespan - 33.0) < 1e-9, "BnB on W=4, K=1 must have optimum 33");
         TEST_ASSERT(bnb_w4_k1.optimality_proven, "BnB on W=4, K=1 must be proven optimal");
 
         // K=2: optimum 24
         wf.k_llm_slots = 2;
         DAG dag2(wf.tasks);
-        ScheduleResult bnb_w4_k2 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag2);
+        ScheduleResult bnb_w4_k2 = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag2);
         TEST_ASSERT(std::abs(bnb_w4_k2.makespan - 24.0) < 1e-9, "BnB on W=4, K=2 must have optimum 24");
         TEST_ASSERT(bnb_w4_k2.optimality_proven, "BnB on W=4, K=2 must be proven optimal");
 
         // K=3: optimum 23
         wf.k_llm_slots = 3;
         DAG dag3(wf.tasks);
-        ScheduleResult bnb_w4_k3 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag3);
+        ScheduleResult bnb_w4_k3 = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag3);
         TEST_ASSERT(std::abs(bnb_w4_k3.makespan - 23.0) < 1e-9, "BnB on W=4, K=3 must have optimum 23");
         TEST_ASSERT(bnb_w4_k3.optimality_proven, "BnB on W=4, K=3 must be proven optimal");
 
         // K unset: optimum 21
         wf.k_llm_slots = std::nullopt;
         DAG dag_unset(wf.tasks);
-        ScheduleResult bnb_w4_unset = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag_unset);
+        ScheduleResult bnb_w4_unset = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag_unset);
         TEST_ASSERT(std::abs(bnb_w4_unset.makespan - 21.0) < 1e-9, "BnB on W=4, K unset must have optimum 21");
         TEST_ASSERT(bnb_w4_unset.optimality_proven, "BnB on W=4, K unset must be proven optimal");
     }
@@ -1203,8 +1203,8 @@ void test_task4_pruning() {
     wf.k_llm_slots = 1;
     DAG dag(wf.tasks);
 
-    ScheduleResult res_with_llm = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, true);
-    ScheduleResult res_without_llm = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, false);
+    ScheduleResult res_with_llm = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag, true);
+    ScheduleResult res_without_llm = BranchAndBoundScheduler::schedule(wf, 300000, 5.0, &dag, false);
 
     std::cout << "  [research_pipeline_llm W=2, K=1 States Explored]:\n";
     std::cout << "    With LB_llm:    " << res_with_llm.states_explored << "\n";
