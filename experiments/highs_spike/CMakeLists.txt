@@ -3,6 +3,7 @@ project(highs_spike LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(-include cstdint)
 
 include(FetchContent)
 
@@ -16,10 +17,11 @@ FetchContent_Declare(
     GIT_SHALLOW    TRUE
 )
 
-# Disable HiGHS internal testing and standalone apps to accelerate build time
+# Disable HiGHS internal testing, standalone apps, and zlib to accelerate build time and avoid zstr cstdint issues
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(FAST_BUILD ON CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ZLIB OFF CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(highs)
 
