@@ -18,12 +18,19 @@
 #include "schedule_checker.hpp"
 #include "json_reader.hpp"
 #include "random_dag.hpp"
+#include <stdexcept>
+
+struct TestFailureRecord {
+    std::string test_name;
+    std::string message;
+};
 
 #define TEST_ASSERT(cond, msg) \
     do { \
         if (!(cond)) { \
-            std::cerr << "FAILED ASSERTION: " << msg << " at " << __FILE__ << ":" << __LINE__ << std::endl; \
-            std::exit(1); \
+            std::string fail_msg = std::string(msg) + " at " + __FILE__ + ":" + std::to_string(__LINE__); \
+            std::cerr << "FAILED ASSERTION: " << fail_msg << std::endl; \
+            throw std::runtime_error(fail_msg); \
         } \
     } while (0)
 
@@ -998,60 +1005,77 @@ void test_task4_oracle() {
 void test_task4_known_values() {
     std::cout << "[TEST] Running Task 4 Known-Value Tests...\n";
 
-    // 1. research_pipeline_llm.json (W=2)
-    {
-        Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
-        wf.number_of_workers = 2;
+    struct KnownCaseEntry {
+        std::string filename;
+        std::string label;
+        int workers;
+        std::optional<int> k;
+        double expected_makespan;
+        ScheduleResult result;
+    };
 
-        // K=1: optimum 33 (greedy CRITICAL_PATH gives 36)
-        wf.k_llm_slots = 1;
-        DAG dag1(wf.tasks);
-        ScheduleResult greedy_k1 = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag1);
-        ScheduleResult bnb_k1 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag1);
-        TEST_ASSERT(std::abs(greedy_k1.makespan - 36.0) < 1e-9, "Greedy CRITICAL_PATH on W=2, K=1 gives 36");
-        TEST_ASSERT(std::abs(bnb_k1.makespan - 33.0) < 1e-9, "BnB on W=2, K=1 must have optimum 33");
-        TEST_ASSERT(bnb_k1.optimality_proven, "BnB on W=2, K=1 must be proven optimal");
+    // Hand proof for W=2, K=1:
+    // "K=1 serializes sum1..sum4 and merge (4+4+5+5+4=22); the first of them cannot start before 2 (shortest fetch); then write (6) and review (3) follow in sequence; so the makespan is at least 2+22+6+3 = 33"
 
-        // K=2: optimum 27
-        wf.k_llm_slots = 2;
-        DAG dag2(wf.tasks);
-        ScheduleResult bnb_k2 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag2);
-        TEST_ASSERT(std::abs(bnb_k2.makespan - 27.0) < 1e-9, "BnB on W=2, K=2 must have optimum 27");
-        TEST_ASSERT(bnb_k2.optimality_proven, "BnB on W=2, K=2 must be proven optimal");
+    std::vector<KnownCaseEntry> cases = {
+        {"sample_data/research_pipeline_llm.json", "research_pipeline_llm (W=2, K=1)", 2, 1, 33.0, {}},
+        {"sample_data/research_pipeline_llm.json", "research_pipeline_llm (W=2, K=2)", 2, 2, 27.0, {}},
+        {"sample_data/research_pipeline_llm_w4.json", "research_pipeline_llm_w4 (W=4, K=1)", 4, 1, 33.0, {}},
+        {"sample_data/research_pipeline_llm_w4.json", "research_pipeline_llm_w4 (W=4, K=2)", 4, 2, 24.0, {}},
+        {"sample_data/research_pipeline_llm_w4.json", "research_pipeline_llm_w4 (W=4, K=3)", 4, 3, 23.0, {}},
+        {"sample_data/research_pipeline_llm_w4.json", "research_pipeline_llm_w4 (W=4, K unset)", 4, std::nullopt, 21.0, {}}
+    };
+
+    // Run BnB for each case with explicit max_states = 1,000,000 and time_limit_sec = 20.0
+    for (auto& c : cases) {
+        Workflow wf = WorkflowReader::read_from_file(c.filename);
+        wf.number_of_workers = c.workers;
+        wf.k_llm_slots = c.k;
+        DAG dag(wf.tasks);
+        c.result = BranchAndBoundScheduler::schedule(wf, 1000000LL, 20.0, &dag);
     }
 
-    // 2. research_pipeline_llm_w4.json (W=4)
+    // Print table with all six rows BEFORE any assertion runs
+    std::cout << "\n  ====================================================================================================================\n";
+    std::cout << "  " << std::left << std::setw(38) << "Case / Workflow"
+              << std::setw(6) << "W"
+              << std::setw(10) << "K"
+              << std::setw(12) << "Makespan"
+              << std::setw(14) << "States"
+              << std::setw(10) << "Proven"
+              << std::setw(24) << "Status"
+              << std::setw(12) << "Runtime(us)" << "\n";
+    std::cout << "  --------------------------------------------------------------------------------------------------------------------\n";
+    for (const auto& c : cases) {
+        std::string k_str = c.k.has_value() ? std::to_string(c.k.value()) : "unset";
+        std::string prov_str = c.result.optimality_proven ? "true" : "false";
+        std::cout << "  " << std::left << std::setw(38) << c.label
+                  << std::setw(6) << c.workers
+                  << std::setw(10) << k_str
+                  << std::setw(12) << std::fixed << std::setprecision(1) << c.result.makespan
+                  << std::setw(14) << c.result.states_explored
+                  << std::setw(10) << prov_str
+                  << std::setw(24) << c.result.status
+                  << std::setw(12) << c.result.runtime_us << "\n";
+    }
+    std::cout << "  ====================================================================================================================\n\n";
+
+    // Run Greedy check on W=2, K=1
     {
-        Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm_w4.json");
-        wf.number_of_workers = 4;
+        Workflow wf1 = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+        wf1.number_of_workers = 2;
+        wf1.k_llm_slots = 1;
+        DAG dag1(wf1.tasks);
+        ScheduleResult greedy_k1 = GreedyScheduler::schedule(wf1, PriorityPolicy::CRITICAL_PATH, &dag1);
+        TEST_ASSERT(std::abs(greedy_k1.makespan - 36.0) < 1e-9, "Greedy CRITICAL_PATH on W=2, K=1 gives 36");
+    }
 
-        // K=1: optimum 33
-        wf.k_llm_slots = 1;
-        DAG dag1(wf.tasks);
-        ScheduleResult bnb_w4_k1 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag1);
-        TEST_ASSERT(std::abs(bnb_w4_k1.makespan - 33.0) < 1e-9, "BnB on W=4, K=1 must have optimum 33");
-        TEST_ASSERT(bnb_w4_k1.optimality_proven, "BnB on W=4, K=1 must be proven optimal");
-
-        // K=2: optimum 24
-        wf.k_llm_slots = 2;
-        DAG dag2(wf.tasks);
-        ScheduleResult bnb_w4_k2 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag2);
-        TEST_ASSERT(std::abs(bnb_w4_k2.makespan - 24.0) < 1e-9, "BnB on W=4, K=2 must have optimum 24");
-        TEST_ASSERT(bnb_w4_k2.optimality_proven, "BnB on W=4, K=2 must be proven optimal");
-
-        // K=3: optimum 23
-        wf.k_llm_slots = 3;
-        DAG dag3(wf.tasks);
-        ScheduleResult bnb_w4_k3 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag3);
-        TEST_ASSERT(std::abs(bnb_w4_k3.makespan - 23.0) < 1e-9, "BnB on W=4, K=3 must have optimum 23");
-        TEST_ASSERT(bnb_w4_k3.optimality_proven, "BnB on W=4, K=3 must be proven optimal");
-
-        // K unset: optimum 21
-        wf.k_llm_slots = std::nullopt;
-        DAG dag_unset(wf.tasks);
-        ScheduleResult bnb_w4_unset = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag_unset);
-        TEST_ASSERT(std::abs(bnb_w4_unset.makespan - 21.0) < 1e-9, "BnB on W=4, K unset must have optimum 21");
-        TEST_ASSERT(bnb_w4_unset.optimality_proven, "BnB on W=4, K unset must be proven optimal");
+    // Run assertions as now (expected 33, 27, 33, 24, 23, 21 and proven true)
+    for (const auto& c : cases) {
+        TEST_ASSERT(std::abs(c.result.makespan - c.expected_makespan) < 1e-9,
+                    "BnB on " + c.label + " must have makespan " + std::to_string(c.expected_makespan));
+        TEST_ASSERT(c.result.optimality_proven,
+                    "BnB on " + c.label + " must be proven optimal");
     }
 
     std::cout << "  -> Task 4 Known-Value Tests PASSED.\n";
@@ -1223,27 +1247,48 @@ int main() {
     std::cout << "          COMPREHENSIVE UNIT & INTEGRATION TEST SUITE\n";
     std::cout << "===================================================================\n";
 
-    test_kahn_topological_sort();
-    test_validator();
-    test_critical_path_research_workflow();
-    test_schedule_checker();
-    test_search_limits();
-    test_randomized_cross_check_and_bnb_pruning();
-    test_greedy_suboptimal_instance();
-    test_graham_anomaly();
-    test_regression_known_makespans();
-    test_json_null_handling();
-    test_task3_llm_slots_and_serial_sgs();
+    std::vector<TestFailureRecord> failures;
+    auto run_test = [&](const std::string& name, auto func) {
+        try {
+            func();
+        } catch (const std::exception& e) {
+            failures.push_back({name, e.what()});
+        } catch (...) {
+            failures.push_back({name, "Unknown non-standard exception"});
+        }
+    };
+
+    run_test("test_kahn_topological_sort", test_kahn_topological_sort);
+    run_test("test_validator", test_validator);
+    run_test("test_critical_path_research_workflow", test_critical_path_research_workflow);
+    run_test("test_schedule_checker", test_schedule_checker);
+    run_test("test_search_limits", test_search_limits);
+    run_test("test_randomized_cross_check_and_bnb_pruning", test_randomized_cross_check_and_bnb_pruning);
+    run_test("test_greedy_suboptimal_instance", test_greedy_suboptimal_instance);
+    run_test("test_graham_anomaly", test_graham_anomaly);
+    run_test("test_regression_known_makespans", test_regression_known_makespans);
+    run_test("test_json_null_handling", test_json_null_handling);
+    run_test("test_task3_llm_slots_and_serial_sgs", test_task3_llm_slots_and_serial_sgs);
 
     // Task 4 test suites
-    test_task4_oracle();
-    test_task4_known_values();
-    test_task4_hand_checkable_bounds();
-    test_task4_regression_node_counts();
-    test_task4_pruning();
+    run_test("test_task4_oracle", test_task4_oracle);
+    run_test("test_task4_known_values", test_task4_known_values);
+    run_test("test_task4_hand_checkable_bounds", test_task4_hand_checkable_bounds);
+    run_test("test_task4_regression_node_counts", test_task4_regression_node_counts);
+    run_test("test_task4_pruning", test_task4_pruning);
 
-    std::cout << "\n===================================================================\n";
-    std::cout << "                ALL TESTS PASSED CLEANLY (100%)\n";
-    std::cout << "===================================================================\n";
-    return 0;
+    if (failures.empty()) {
+        std::cout << "\n===================================================================\n";
+        std::cout << "                ALL TESTS PASSED CLEANLY (100%)\n";
+        std::cout << "===================================================================\n";
+        return 0;
+    } else {
+        std::cout << "\n===================================================================\n";
+        std::cout << "FAILED TESTS:\n";
+        for (const auto& f : failures) {
+            std::cout << "  - " << f.test_name << ": " << f.message << "\n";
+        }
+        std::cout << "===================================================================\n";
+        return 1;
+    }
 }

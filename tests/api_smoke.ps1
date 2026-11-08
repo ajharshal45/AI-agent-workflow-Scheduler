@@ -300,11 +300,16 @@ try {
     Write-Host " OK (W=4 matches all expected makespans)" -ForegroundColor Green
 
     # 13. Task 4 BnB with K slots (research_pipeline_llm.json W=2 K=1 -> 33, proven optimal)
-    Write-Host "[13/13] Testing Branch and Bound with K slots (W=2, K=1 -> 33) ..." -NoNewline
+    Write-Host "[13/13] Testing Branch and Bound with K slots (W=2, K=1 -> 33) ..."
     $rllmWfK1 = Get-Content "sample_data/research_pipeline_llm.json" -Raw | ConvertFrom-Json
     $rllmWfK1.k_llm_slots = 1
-    $bnbReq = @{ workflow = $rllmWfK1 } | ConvertTo-Json -Depth 10
+    $bnbReq = @{
+        workflow = $rllmWfK1
+        max_states = 1000000
+        time_limit_sec = 20.0
+    } | ConvertTo-Json -Depth 10
     $bnbRes = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/branch-and-bound" -Method Post -Body $bnbReq -ContentType "application/json"
+    Write-Host "  -> BnB Response: makespan=$($bnbRes.makespan), states=$($bnbRes.states_explored), proven=$($bnbRes.optimality_proven), status=$($bnbRes.status)"
     if ([Math]::Abs($bnbRes.makespan - 33.0) -gt 1e-4 -or -not $bnbRes.optimality_proven) {
         throw "BnB W=2 K=1 failed: expected makespan 33.0 and proven optimal, got $($bnbRes.makespan), proven=$($bnbRes.optimality_proven)"
     }
