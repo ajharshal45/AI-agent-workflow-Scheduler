@@ -17,13 +17,25 @@ FetchContent_Declare(
     GIT_SHALLOW    TRUE
 )
 
-# Disable HiGHS internal testing, standalone apps, and zlib to accelerate build time and avoid zstr cstdint issues
+# Disable HiGHS internal testing, standalone apps, and zlib to accelerate build time
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(FAST_BUILD ON CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(ZLIB OFF CACHE BOOL "" FORCE)
 
-FetchContent_MakeAvailable(highs)
+FetchContent_GetProperties(highs)
+if(NOT highs_POPULATED)
+    FetchContent_Populate(highs)
+    # Patch all zstr.hpp headers in HiGHS to include <cstdint> for modern GCC/Clang
+    file(GLOB_RECURSE ZSTR_FILES "${highs_SOURCE_DIR}/*zstr.hpp")
+    foreach(zf ${ZSTR_FILES})
+        file(READ "${zf}" zf_content)
+        if(NOT zf_content MATCHES "#include <cstdint>")
+            file(WRITE "${zf}" "#include <cstdint>\n${zf_content}")
+        endif()
+    endforeach()
+    add_subdirectory(${highs_SOURCE_DIR} ${highs_BINARY_DIR})
+endif()
 
 add_executable(highs_spike main.cpp)
 
