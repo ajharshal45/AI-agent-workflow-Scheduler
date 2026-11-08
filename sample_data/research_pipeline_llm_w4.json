@@ -1,0 +1,97 @@
+{
+  "workflow_id": "research_pipeline_llm_w4",
+  "name": "AI Research Paper Pipeline (4 Workers)",
+  "number_of_workers": 4,
+  "k_llm_slots": 2,
+  "tasks": [
+    {
+      "task_id": "wiki1",
+      "name": "Fetch Wikipedia Source 1",
+      "duration": 2.0,
+      "dependencies": [],
+      "uses_llm": false,
+      "task_type": "fetch"
+    },
+    {
+      "task_id": "wiki2",
+      "name": "Fetch Wikipedia Source 2",
+      "duration": 2.0,
+      "dependencies": [],
+      "uses_llm": false,
+      "task_type": "fetch"
+    },
+    {
+      "task_id": "arxiv1",
+      "name": "Fetch ArXiv Paper 1",
+      "duration": 3.0,
+      "dependencies": [],
+      "uses_llm": false,
+      "task_type": "fetch"
+    },
+    {
+      "task_id": "arxiv2",
+      "name": "Fetch ArXiv Paper 2",
+      "duration": 3.0,
+      "dependencies": [],
+      "uses_llm": false,
+      "task_type": "fetch"
+    },
+    {
+      "task_id": "sum1",
+      "name": "LLM Summary of Wiki 1",
+      "duration": 4.0,
+      "dependencies": ["wiki1"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "sum2",
+      "name": "LLM Summary of Wiki 2",
+      "duration": 4.0,
+      "dependencies": ["wiki2"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "sum3",
+      "name": "LLM Summary of ArXiv 1",
+      "duration": 5.0,
+      "dependencies": ["arxiv1"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "sum4",
+      "name": "LLM Summary of ArXiv 2",
+      "duration": 5.0,
+      "dependencies": ["arxiv2"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "merge",
+      "name": "LLM Multi-Source Synthesis",
+      "duration": 4.0,
+      "dependencies": ["sum1", "sum2", "sum3", "sum4"],
+      "uses_llm": true,
+      "task_type": "llm"
+    },
+    {
+      "task_id": "write",
+      "name": "Compile Paper Section Drafts",
+      "duration": 6.0,
+      "dependencies": ["merge"],
+      "uses_llm": false,
+      "task_type": "compute"
+    },
+    {
+      "task_id": "review",
+      "name": "LLM Critical Peer Review",
+      "duration": 3.0,
+      "dependencies": ["write"],
+      "uses_llm": true,
+      "task_type": "llm"
+    }
+  ]
+}
+

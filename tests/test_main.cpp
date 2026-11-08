@@ -523,6 +523,12 @@ void test_task3_llm_slots_and_serial_sgs() {
         ValidationResult res_warn = Validator::validate(wf_k_warn);
         TEST_ASSERT(res_warn.valid, "Validator must accept K > W");
         TEST_ASSERT(!res_warn.warnings.empty(), "Validator must generate a non-binding warning when K > W");
+
+        Workflow wf_k_warn_eq = wf_k0;
+        wf_k_warn_eq.k_llm_slots = 2; // K=W=2
+        ValidationResult res_warn_eq = Validator::validate(wf_k_warn_eq);
+        TEST_ASSERT(res_warn_eq.valid, "Validator must accept K == W");
+        TEST_ASSERT(!res_warn_eq.warnings.empty(), "Validator must generate a non-binding warning when K == W");
     }
 
     // 2. Blocked-LLM-task skip case
@@ -600,12 +606,13 @@ void test_task3_llm_slots_and_serial_sgs() {
         DAG dag(wf_base.tasks);
         std::string err;
 
-        // Run K=1
+        // Run K=1 heuristic regression test (W=2)
+        // greedy gives 36; a better schedule with 33 exists (to be proven by the exact solver in Task 4)
         Workflow wf_k1 = wf_base;
         wf_k1.k_llm_slots = 1;
         ScheduleResult res_k1 = GreedyScheduler::schedule(wf_k1, PriorityPolicy::CRITICAL_PATH, &dag);
         TEST_ASSERT(std::abs(res_k1.makespan - 36.0) < 1e-9,
-                    "research_pipeline_llm with K=1 must have makespan exactly 36.0");
+                    "research_pipeline_llm with K=1 heuristic regression value must be 36.0");
         TEST_ASSERT(ScheduleChecker::verify(dag, wf_k1.number_of_workers, res_k1, err, wf_k1.k_llm_slots),
                     "ScheduleChecker must pass for K=1");
 
@@ -620,30 +627,99 @@ void test_task3_llm_slots_and_serial_sgs() {
             }
         }
 
-        // Run K=2
+        // Run non-binding K=2 test (W=2, K >= W)
         Workflow wf_k2 = wf_base;
         wf_k2.k_llm_slots = 2;
         ScheduleResult res_k2 = GreedyScheduler::schedule(wf_k2, PriorityPolicy::CRITICAL_PATH, &dag);
         TEST_ASSERT(std::abs(res_k2.makespan - 27.0) < 1e-9,
-                    "research_pipeline_llm with K=2 must have makespan exactly 27.0");
+                    "research_pipeline_llm with non-binding K=2 must have makespan exactly 27.0");
         TEST_ASSERT(ScheduleChecker::verify(dag, wf_k2.number_of_workers, res_k2, err, wf_k2.k_llm_slots),
-                    "ScheduleChecker must pass for K=2");
+                    "ScheduleChecker must pass for non-binding K=2");
 
-        // Run K=4
+        // Run non-binding K=4 test (W=2, K >= W)
         Workflow wf_k4 = wf_base;
         wf_k4.k_llm_slots = 4;
         ScheduleResult res_k4 = GreedyScheduler::schedule(wf_k4, PriorityPolicy::CRITICAL_PATH, &dag);
         TEST_ASSERT(std::abs(res_k4.makespan - 27.0) < 1e-9,
-                    "research_pipeline_llm with K=4 must match K=2 (makespan 27.0) due to W=2 cap");
+                    "research_pipeline_llm with non-binding K=4 must match K=2 (makespan 27.0) due to W=2 cap");
         TEST_ASSERT(ScheduleChecker::verify(dag, wf_k4.number_of_workers, res_k4, err, wf_k4.k_llm_slots),
-                    "ScheduleChecker must pass for K=4");
+                    "ScheduleChecker must pass for non-binding K=4");
 
-        // Run with K unset
+        // Run non-binding K unset test (W=2)
         Workflow wf_unset = wf_base;
         wf_unset.k_llm_slots = std::nullopt;
         ScheduleResult res_unset = GreedyScheduler::schedule(wf_unset, PriorityPolicy::CRITICAL_PATH, &dag);
         TEST_ASSERT(std::abs(res_unset.makespan - 27.0) < 1e-9,
-                    "Unconstrained K must allow up to W workers and produce makespan 27.0");
+                    "research_pipeline_llm with non-binding unconstrained K must allow up to W workers and produce makespan 27.0");
+    }
+
+    // 3b. Tests on sample_data/research_pipeline_llm_w4.json (W=4)
+    // Expected greedy makespans under CRITICAL_PATH, parallel scheme:
+    // K=1 -> 33
+    // K=2 -> 24
+    // K=3 -> 24
+    // K unset -> 21
+    {
+        Workflow wf_w4_base = WorkflowReader::read_from_file("sample_data/research_pipeline_llm_w4.json");
+        DAG dag_w4(wf_w4_base.tasks);
+        std::string err;
+
+        auto assert_llm_concurrency = [](const ScheduleResult& sched, int k_limit, const DAG& dag_ref) {
+            std::vector<double> time_points;
+            for (const auto& st : sched.tasks) {
+                if (dag_ref.get_task(st.task_id).uses_llm) {
+                    time_points.push_back(st.start_time);
+                    time_points.push_back(st.finish_time);
+                }
+            }
+            for (double t_pt : time_points) {
+                double t_eval = t_pt + 1e-6;
+                int active = 0;
+                for (const auto& st : sched.tasks) {
+                    if (dag_ref.get_task(st.task_id).uses_llm) {
+                        if (st.start_time <= t_eval && t_eval < st.finish_time) {
+                            active++;
+                        }
+                    }
+                }
+                TEST_ASSERT(active <= k_limit, "Active LLM tasks at time t must not exceed K limit");
+            }
+        };
+
+        // K=1 -> 33
+        Workflow wf_w4_k1 = wf_w4_base;
+        wf_w4_k1.k_llm_slots = 1;
+        ScheduleResult res_w4_k1 = GreedyScheduler::schedule(wf_w4_k1, PriorityPolicy::CRITICAL_PATH, &dag_w4);
+        TEST_ASSERT(std::abs(res_w4_k1.makespan - 33.0) < 1e-9, "W=4, K=1 makespan must be 33");
+        TEST_ASSERT(ScheduleChecker::verify(dag_w4, wf_w4_k1.number_of_workers, res_w4_k1, err, wf_w4_k1.k_llm_slots), "Checker verify W=4, K=1");
+        TEST_ASSERT(res_w4_k1.makespan >= res_w4_k1.lower_bound - 1e-9, "W=4, K=1 makespan >= lower bound");
+        assert_llm_concurrency(res_w4_k1, 1, dag_w4);
+
+        // K=2 -> 24
+        Workflow wf_w4_k2 = wf_w4_base;
+        wf_w4_k2.k_llm_slots = 2;
+        ScheduleResult res_w4_k2 = GreedyScheduler::schedule(wf_w4_k2, PriorityPolicy::CRITICAL_PATH, &dag_w4);
+        TEST_ASSERT(std::abs(res_w4_k2.makespan - 24.0) < 1e-9, "W=4, K=2 makespan must be 24");
+        TEST_ASSERT(ScheduleChecker::verify(dag_w4, wf_w4_k2.number_of_workers, res_w4_k2, err, wf_w4_k2.k_llm_slots), "Checker verify W=4, K=2");
+        TEST_ASSERT(res_w4_k2.makespan >= res_w4_k2.lower_bound - 1e-9, "W=4, K=2 makespan >= lower bound");
+        assert_llm_concurrency(res_w4_k2, 2, dag_w4);
+
+        // K=3 -> 24
+        Workflow wf_w4_k3 = wf_w4_base;
+        wf_w4_k3.k_llm_slots = 3;
+        ScheduleResult res_w4_k3 = GreedyScheduler::schedule(wf_w4_k3, PriorityPolicy::CRITICAL_PATH, &dag_w4);
+        TEST_ASSERT(std::abs(res_w4_k3.makespan - 24.0) < 1e-9, "W=4, K=3 makespan must be 24");
+        TEST_ASSERT(ScheduleChecker::verify(dag_w4, wf_w4_k3.number_of_workers, res_w4_k3, err, wf_w4_k3.k_llm_slots), "Checker verify W=4, K=3");
+        TEST_ASSERT(res_w4_k3.makespan >= res_w4_k3.lower_bound - 1e-9, "W=4, K=3 makespan >= lower bound");
+        assert_llm_concurrency(res_w4_k3, 3, dag_w4);
+
+        // K unset -> 21
+        Workflow wf_w4_kunset = wf_w4_base;
+        wf_w4_kunset.k_llm_slots = std::nullopt;
+        ScheduleResult res_w4_kunset = GreedyScheduler::schedule(wf_w4_kunset, PriorityPolicy::CRITICAL_PATH, &dag_w4);
+        TEST_ASSERT(std::abs(res_w4_kunset.makespan - 21.0) < 1e-9, "W=4, K unset makespan must be 21");
+        TEST_ASSERT(ScheduleChecker::verify(dag_w4, wf_w4_kunset.number_of_workers, res_w4_kunset, err, wf_w4_kunset.k_llm_slots), "Checker verify W=4, K unset");
+        TEST_ASSERT(res_w4_kunset.makespan >= res_w4_kunset.lower_bound - 1e-9, "W=4, K unset makespan >= lower bound");
     }
 
     // 4. Priority Rules: LFT and MINSLK

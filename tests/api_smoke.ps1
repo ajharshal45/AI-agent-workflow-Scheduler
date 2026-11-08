@@ -190,7 +190,7 @@ try {
     Write-Host " OK (All 20 regression instances matched expected values)" -ForegroundColor Green
 
     # 9. LLM Slots Validation Checks
-    Write-Host "[9/11] Testing LLM Slot Validation (K=0 error, K>W warning) ..." -NoNewline
+    Write-Host "[9/12] Testing LLM Slot Validation (K=0 error, K>=W warning with 'cannot bind') ..." -NoNewline
     $k0Wf = @{
         workflow_id = "test_k0"
         name = "K0 Workflow"
@@ -218,11 +218,27 @@ try {
         )
     } | ConvertTo-Json -Depth 5
     $warnResp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/workflow/validate" -Method Post -Body $kWarnWf -ContentType "application/json"
-    if ($warnResp.warnings.Count -lt 1) { throw "Expected non-binding warning for K=5 > W=2" }
-    Write-Host " OK (K=0 rejected with 400, K>W gave warning)" -ForegroundColor Green
+    if ($warnResp.warnings.Count -lt 1 -or -not ($warnResp.warnings[0] -like "*cannot bind*")) {
+        throw "Expected non-binding warning containing 'cannot bind' for K=5 > W=2"
+    }
+
+    $kWarnEqWf = @{
+        workflow_id = "test_kwarn_eq"
+        name = "K Warn Equal Workflow"
+        number_of_workers = 2
+        k_llm_slots = 2
+        tasks = @(
+            @{ task_id = "T1"; name = "Task 1"; duration = 2.0; dependencies = @() }
+        )
+    } | ConvertTo-Json -Depth 5
+    $warnEqResp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/workflow/validate" -Method Post -Body $kWarnEqWf -ContentType "application/json"
+    if ($warnEqResp.warnings.Count -lt 1 -or -not ($warnEqResp.warnings[0] -like "*cannot bind*")) {
+        throw "Expected non-binding warning containing 'cannot bind' for K=2 == W=2"
+    }
+    Write-Host " OK (K=0 rejected with 400, K>=W gave warning)" -ForegroundColor Green
 
     # 10. LLM Slot Greedy Scheduling on research_pipeline_llm.json
-    Write-Host "[10/11] Testing LLM Slot Scheduling on research_pipeline_llm.json (K=1 vs K=2) ..." -NoNewline
+    Write-Host "[10/12] Testing LLM Slot Scheduling on research_pipeline_llm.json (K=1 vs K=2) ..." -NoNewline
     $rllmWf = Get-Content "sample_data/research_pipeline_llm.json" -Raw | ConvertFrom-Json
     $rllmWf.k_llm_slots = 1
     $reqK1 = @{ workflow = $rllmWf; priority_policy = "CRITICAL_PATH" } | ConvertTo-Json -Depth 10
@@ -240,7 +256,7 @@ try {
     Write-Host " OK (K=1 gives 36.0, K=2 gives 27.0)" -ForegroundColor Green
 
     # 11. Serial SGS with LFT and MINSLK policies
-    Write-Host "[11/11] Testing Serial SGS with LFT and MINSLK policies ..." -NoNewline
+    Write-Host "[11/12] Testing Serial SGS with LFT and MINSLK policies ..." -NoNewline
     $serialReqLFT = @{
         workflow = $rllmWf
         priority_policy = "LFT"
@@ -261,6 +277,27 @@ try {
         throw "Serial SGS MINSLK failed: alg=$($serialResMINSLK.algorithm), makespan=$($serialResMINSLK.makespan)"
     }
     Write-Host " OK (Serial SGS with LFT & MINSLK executed successfully)" -ForegroundColor Green
+
+    # 12. Research Pipeline LLM on W=4 (K=1->33, K=2->24, K=3->24, K unset->21)
+    Write-Host "[12/12] Testing research_pipeline_llm_w4.json (K=1->33, K=2->24, K=3->24, K unset->21) ..." -NoNewline
+    $w4Wf = Get-Content "sample_data/research_pipeline_llm_w4.json" -Raw | ConvertFrom-Json
+    
+    $w4Cases = @(
+        @{ k = 1; expected = 33.0 },
+        @{ k = 2; expected = 24.0 },
+        @{ k = 3; expected = 24.0 },
+        @{ k = $null; expected = 21.0 }
+    )
+
+    foreach ($c in $w4Cases) {
+        $w4Wf.k_llm_slots = $c.k
+        $w4Req = @{ workflow = $w4Wf; priority_policy = "CRITICAL_PATH"; scheme = "parallel" } | ConvertTo-Json -Depth 10
+        $w4Res = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/greedy" -Method Post -Body $w4Req -ContentType "application/json"
+        if ([Math]::Abs($w4Res.makespan - $c.expected) -gt 1e-4) {
+            throw "W=4 K=$($c.k) failed: expected $($c.expected), got $($w4Res.makespan)"
+        }
+    }
+    Write-Host " OK (W=4 matches all expected makespans)" -ForegroundColor Green
 
     Write-Host "`n=================================================" -ForegroundColor Green
     Write-Host "     ALL API SMOKE TESTS PASSED CLEANLY (100%)    " -ForegroundColor Green

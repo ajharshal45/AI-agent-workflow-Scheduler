@@ -227,10 +227,20 @@ int main(int argc, char* argv[]) {
             std::string arg = argv[i];
             if (arg == "--k" || arg == "-k") {
                 if (i + 1 < argc) {
-                    wf.k_llm_slots = std::stoi(argv[++i]);
+                    std::string kval = argv[++i];
+                    if (kval == "unset" || kval == "none" || kval == "null") {
+                        wf.k_llm_slots = std::nullopt;
+                    } else {
+                        wf.k_llm_slots = std::stoi(kval);
+                    }
                 }
             } else if (arg.rfind("--k=", 0) == 0) {
-                wf.k_llm_slots = std::stoi(arg.substr(4));
+                std::string kval = arg.substr(4);
+                if (kval == "unset" || kval == "none" || kval == "null") {
+                    wf.k_llm_slots = std::nullopt;
+                } else {
+                    wf.k_llm_slots = std::stoi(kval);
+                }
             } else {
                 if (pos_idx == 0) {
                     wf.number_of_workers = std::stoi(arg);
