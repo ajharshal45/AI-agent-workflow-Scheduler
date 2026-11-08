@@ -135,6 +135,9 @@ json schedule_result_to_json(const ScheduleResult& res) {
     j["number_of_workers"] = res.number_of_workers;
     j["makespan"] = std::round(res.makespan * 10000.0) / 10000.0;
     j["precedence_lower_bound"] = std::round(res.precedence_lower_bound * 10000.0) / 10000.0;
+    j["workload_lower_bound"] = std::round(res.workload_lower_bound * 10000.0) / 10000.0;
+    j["llm_lower_bound"] = std::round(res.llm_lower_bound * 10000.0) / 10000.0;
+    j["lower_bound"] = std::round(res.lower_bound * 10000.0) / 10000.0;
     j["worker_utilization"] = std::round(res.worker_utilization * 10000.0) / 10000.0;
     j["worker_idle_time"] = std::round(res.total_idle_time * 10000.0) / 10000.0;
 

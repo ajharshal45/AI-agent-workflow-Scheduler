@@ -1,17 +1,20 @@
 #include "bnb.hpp"
 #include "greedy.hpp"
+#include "serial_sgs.hpp"
 #include "critical_path.hpp"
 #include <chrono>
 #include <cmath>
 #include <algorithm>
 #include <unordered_set>
 #include <unordered_map>
+#include <vector>
 
 namespace {
     struct RunningTaskRecord {
         double finish_time = 0.0;
         int worker_idx = 0;
         std::string task_id;
+        bool uses_llm = false;
 
         bool operator<(const RunningTaskRecord& other) const {
             if (std::abs(finish_time - other.finish_time) > 1e-9) {
@@ -23,13 +26,23 @@ namespace {
             return task_id < other.task_id;
         }
     };
+
+    // Helper function: round a root bound up ONLY when every task duration is an integer,
+    // because rounding up is invalid for fractional/decimal task durations.
+    inline double apply_root_integer_ceil(double bound, bool all_integer_durations) {
+        if (all_integer_durations) {
+            return std::ceil(bound - 1e-9);
+        }
+        return bound;
+    }
 }
 
 ScheduleResult BranchAndBoundScheduler::schedule(
     const Workflow& workflow,
     long long max_states,
     double time_limit_sec,
-    const DAG* prebuilt_dag
+    const DAG* prebuilt_dag,
+    bool enable_llm_bound
 ) {
     auto start_time_clock = std::chrono::high_resolution_clock::now();
 
@@ -50,14 +63,35 @@ ScheduleResult BranchAndBoundScheduler::schedule(
         return result;
     }
 
+    // Check if all task durations are integers
+    bool all_integer_durations = true;
+    for (const auto& t : workflow.tasks) {
+        if (std::abs(t.duration - std::round(t.duration)) > 1e-6) {
+            all_integer_durations = false;
+            break;
+        }
+    }
+
     // 1. Critical path and bottom-levels
     CriticalPathResult cp_res = CriticalPathAnalyzer::analyze(dag);
     result.precedence_lower_bound = cp_res.valid ? cp_res.project_duration : 0.0;
 
     double total_work = 0.0;
     for (const auto& t : workflow.tasks) total_work += t.duration;
-    result.workload_lower_bound = total_work / num_workers;
-    result.lower_bound = std::max(result.precedence_lower_bound, result.workload_lower_bound);
+    result.workload_lower_bound = apply_root_integer_ceil(total_work / num_workers, all_integer_durations);
+
+    // LLM lower bound at root
+    if (workflow.k_llm_slots.has_value() && workflow.k_llm_slots.value() > 0) {
+        double total_llm_work = 0.0;
+        for (const auto& t : workflow.tasks) {
+            if (t.uses_llm) total_llm_work += t.duration;
+        }
+        result.llm_lower_bound = apply_root_integer_ceil(total_llm_work / workflow.k_llm_slots.value(), all_integer_durations);
+    } else {
+        result.llm_lower_bound = 0.0;
+    }
+
+    result.lower_bound = std::max({result.precedence_lower_bound, result.workload_lower_bound, result.llm_lower_bound});
 
     std::unordered_map<std::string, double> bottom_levels;
     if (cp_res.valid) {
@@ -74,37 +108,57 @@ ScheduleResult BranchAndBoundScheduler::schedule(
     }
 
     // 2. Warm-start incumbent with Greedy (Upper Bound)
-    ScheduleResult greedy_sol = GreedyScheduler::schedule(workflow, PriorityPolicy::CRITICAL_PATH, &dag);
+    // Requirement 4: best makespan among all K-respecting greedy schedules (parallel and serial, all 7 policies)
+    ScheduleResult best_greedy_res;
     double best_makespan = 1e18;
     std::vector<ScheduledTask> best_schedule;
 
-    if (greedy_sol.status == "OPTIMAL" || greedy_sol.status == "HEURISTIC") {
-        best_makespan = greedy_sol.makespan;
-        best_schedule = greedy_sol.tasks;
-    }
-
-    // Root check: If greedy equals max(CP, ceil(sum d / m)), return immediately as optimal
-    bool all_integer_durations = true;
-    for (const auto& t : workflow.tasks) {
-        if (std::abs(t.duration - std::round(t.duration)) > 1e-6) {
-            all_integer_durations = false;
-            break;
+    if (workflow.k_llm_slots.has_value()) {
+        std::vector<PriorityPolicy> policies = {
+            PriorityPolicy::CRITICAL_PATH,
+            PriorityPolicy::LPT,
+            PriorityPolicy::SPT,
+            PriorityPolicy::FIFO,
+            PriorityPolicy::LIST,
+            PriorityPolicy::LFT,
+            PriorityPolicy::MINSLK
+        };
+        for (auto pol : policies) {
+            ScheduleResult r_par = GreedyScheduler::schedule(workflow, pol, &dag);
+            if ((r_par.status == "OPTIMAL" || r_par.status == "HEURISTIC") && r_par.makespan < best_makespan) {
+                best_makespan = r_par.makespan;
+                best_schedule = r_par.tasks;
+                best_greedy_res = r_par;
+            }
+            ScheduleResult r_ser = SerialSGS::schedule(workflow, pol, &dag);
+            if ((r_ser.status == "OPTIMAL" || r_ser.status == "HEURISTIC") && r_ser.makespan < best_makespan) {
+                best_makespan = r_ser.makespan;
+                best_schedule = r_ser.tasks;
+                best_greedy_res = r_ser;
+            }
+        }
+    } else {
+        best_greedy_res = GreedyScheduler::schedule(workflow, PriorityPolicy::CRITICAL_PATH, &dag);
+        if (best_greedy_res.status == "OPTIMAL" || best_greedy_res.status == "HEURISTIC") {
+            best_makespan = best_greedy_res.makespan;
+            best_schedule = best_greedy_res.tasks;
         }
     }
-    double root_target = result.lower_bound;
-    if (all_integer_durations) {
-        root_target = std::max(result.precedence_lower_bound, std::ceil(total_work / num_workers));
-    }
 
-    if (std::abs(best_makespan - root_target) < 1e-9) {
+    // Root check: If greedy equals combined lower bound, return immediately as optimal
+    if (std::abs(best_makespan - result.lower_bound) < 1e-9) {
         auto end_time_clock = std::chrono::high_resolution_clock::now();
-        greedy_sol.algorithm = "Branch and Bound";
-        greedy_sol.states_explored = 1;
-        greedy_sol.states_pruned = 0;
-        greedy_sol.optimality_proven = true;
-        greedy_sol.status = "OPTIMAL";
-        greedy_sol.runtime_us = std::chrono::duration_cast<std::chrono::microseconds>(end_time_clock - start_time_clock).count();
-        return greedy_sol;
+        best_greedy_res.algorithm = "Branch and Bound";
+        best_greedy_res.states_explored = 1;
+        best_greedy_res.states_pruned = 0;
+        best_greedy_res.optimality_proven = true;
+        best_greedy_res.status = "OPTIMAL";
+        best_greedy_res.precedence_lower_bound = result.precedence_lower_bound;
+        best_greedy_res.workload_lower_bound = result.workload_lower_bound;
+        best_greedy_res.llm_lower_bound = result.llm_lower_bound;
+        best_greedy_res.lower_bound = result.lower_bound;
+        best_greedy_res.runtime_us = std::chrono::duration_cast<std::chrono::microseconds>(end_time_clock - start_time_clock).count();
+        return best_greedy_res;
     }
 
     long long states_explored = 0;
@@ -123,18 +177,20 @@ ScheduleResult BranchAndBoundScheduler::schedule(
             worker_avail[w] = current_time;
         }
 
+        double running_llm_remaining = 0.0;
         for (const auto& r : running_tasks) {
             if (r.finish_time > max_running) {
                 max_running = r.finish_time;
             }
             running_map[r.task_id] = r.finish_time;
             worker_avail[r.worker_idx] = r.finish_time;
+            if (r.uses_llm) {
+                running_llm_remaining += std::max(0.0, r.finish_time - current_time);
+            }
         }
 
         // A. Precedence bound (LB_prec)
         double lb_prec = max_running;
-
-        // Running tasks chain projection: finish + bottom_level - duration
         for (const auto& r : running_tasks) {
             double chain_proj = r.finish_time + bottom_levels[r.task_id] - dag.get_task(r.task_id).duration;
             if (chain_proj > lb_prec) {
@@ -142,12 +198,16 @@ ScheduleResult BranchAndBoundScheduler::schedule(
             }
         }
 
-        // Unstarted tasks chain projection: estimated_start + bottom_level
         double unstarted_work = 0.0;
+        double unstarted_llm_work = 0.0;
         for (const auto& node : dag.get_nodes()) {
             if (scheduled_ids.find(node) == scheduled_ids.end()) {
-                double dur = dag.get_task(node).duration;
+                const auto& t = dag.get_task(node);
+                double dur = t.duration;
                 unstarted_work += dur;
+                if (t.uses_llm) {
+                    unstarted_llm_work += dur;
+                }
 
                 double es_est = current_time;
                 for (const auto& p : preds_map[node]) {
@@ -170,7 +230,13 @@ ScheduleResult BranchAndBoundScheduler::schedule(
         }
         double lb_work = total_committed / num_workers;
 
-        return std::max({lb_prec, lb_work, max_running});
+        // C. LLM bound (LB_llm)
+        double lb_llm = 0.0;
+        if (workflow.k_llm_slots.has_value() && workflow.k_llm_slots.value() > 0 && enable_llm_bound) {
+            lb_llm = current_time + (running_llm_remaining + unstarted_llm_work) / workflow.k_llm_slots.value();
+        }
+
+        return std::max({lb_prec, lb_work, lb_llm, max_running});
     };
 
     // Recursive search
@@ -224,8 +290,12 @@ ScheduleResult BranchAndBoundScheduler::schedule(
 
         // Identify busy workers and lowest idle worker
         std::unordered_set<int> busy_workers;
+        int running_llm_count = 0;
         for (const auto& r : running_tasks) {
             busy_workers.insert(r.worker_idx);
+            if (r.uses_llm) {
+                running_llm_count++;
+            }
         }
         std::vector<int> idle_workers;
         for (int w = 1; w <= num_workers; ++w) {
@@ -251,20 +321,29 @@ ScheduleResult BranchAndBoundScheduler::schedule(
             }
         }
 
-        // Sort ready tasks by descending bottom-level (most critical first for fast pruning)
-        std::sort(ready_tasks.begin(), ready_tasks.end(), [&](const std::string& a, const std::string& b) {
+        // Filter startable tasks respecting K
+        std::vector<std::string> startable_tasks;
+        for (const auto& tid : ready_tasks) {
+            const auto& task = dag.get_task(tid);
+            if (!task.uses_llm || !workflow.k_llm_slots.has_value() || running_llm_count < workflow.k_llm_slots.value()) {
+                startable_tasks.push_back(tid);
+            }
+        }
+
+        // Sort startable tasks by descending bottom-level (most critical first for fast pruning), tie-break task_id
+        std::sort(startable_tasks.begin(), startable_tasks.end(), [&](const std::string& a, const std::string& b) {
             if (std::abs(bottom_levels[a] - bottom_levels[b]) > 1e-9) {
                 return bottom_levels[a] > bottom_levels[b];
             }
             return a < b;
         });
 
-        if (!idle_workers.empty() && !ready_tasks.empty()) {
+        if (!idle_workers.empty() && !startable_tasks.empty()) {
             int w_idx = idle_workers.front();
             std::string wid = "W" + std::to_string(w_idx);
 
-            // Branch A: Assign one of the ready tasks
-            for (const auto& tid : ready_tasks) {
+            // Branch A: Assign one of the startable tasks
+            for (const auto& tid : startable_tasks) {
                 const auto& task = dag.get_task(tid);
                 double start_t = current_time;
                 double finish_t = current_time + task.duration;
@@ -282,7 +361,7 @@ ScheduleResult BranchAndBoundScheduler::schedule(
                 new_st.uses_llm = task.uses_llm;
 
                 scheduled_tasks.push_back(new_st);
-                RunningTaskRecord rtr{finish_t, w_idx, tid};
+                RunningTaskRecord rtr{finish_t, w_idx, tid, task.uses_llm};
                 auto insert_pos = std::lower_bound(running_tasks.begin(), running_tasks.end(), rtr);
                 running_tasks.insert(insert_pos, rtr);
 

@@ -38,7 +38,8 @@ struct ScheduleResult {
     double makespan = 0.0;
     double precedence_lower_bound = 0.0;
     double workload_lower_bound = 0.0;
-    double lower_bound = 0.0; // max(precedence, workload)
+    double llm_lower_bound = 0.0;
+    double lower_bound = 0.0; // max(precedence, workload, llm)
 
     double worker_utilization = 0.0; // overall utilization [0..1]
     double total_busy_time = 0.0;

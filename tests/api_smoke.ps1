@@ -299,6 +299,20 @@ try {
     }
     Write-Host " OK (W=4 matches all expected makespans)" -ForegroundColor Green
 
+    # 13. Task 4 BnB with K slots (research_pipeline_llm.json W=2 K=1 -> 33, proven optimal)
+    Write-Host "[13/13] Testing Branch and Bound with K slots (W=2, K=1 -> 33) ..." -NoNewline
+    $rllmWfK1 = Get-Content "sample_data/research_pipeline_llm.json" -Raw | ConvertFrom-Json
+    $rllmWfK1.k_llm_slots = 1
+    $bnbReq = @{ workflow = $rllmWfK1 } | ConvertTo-Json -Depth 10
+    $bnbRes = Invoke-RestMethod -Uri "http://127.0.0.1:8000/schedule/branch-and-bound" -Method Post -Body $bnbReq -ContentType "application/json"
+    if ([Math]::Abs($bnbRes.makespan - 33.0) -gt 1e-4 -or -not $bnbRes.optimality_proven) {
+        throw "BnB W=2 K=1 failed: expected makespan 33.0 and proven optimal, got $($bnbRes.makespan), proven=$($bnbRes.optimality_proven)"
+    }
+    if ([Math]::Abs($bnbRes.llm_lower_bound - 25.0) -gt 1e-4) {
+        throw "BnB W=2 K=1 LLM lower bound failed: expected 25.0, got $($bnbRes.llm_lower_bound)"
+    }
+    Write-Host " OK (BnB with K=1 gives 33.0 proven optimal, root LLM bound 25.0)" -ForegroundColor Green
+
     Write-Host "`n=================================================" -ForegroundColor Green
     Write-Host "     ALL API SMOKE TESTS PASSED CLEANLY (100%)    " -ForegroundColor Green
     Write-Host "=================================================" -ForegroundColor Green

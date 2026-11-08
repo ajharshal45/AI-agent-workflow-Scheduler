@@ -4,12 +4,15 @@
 #include <cmath>
 #include <algorithm>
 #include <unordered_set>
+#include <unordered_map>
+#include <vector>
 
 namespace {
     struct RunningTaskRecord {
         double finish_time = 0.0;
         int worker_idx = 0;
         std::string task_id;
+        bool uses_llm = false;
 
         bool operator<(const RunningTaskRecord& other) const {
             if (std::abs(finish_time - other.finish_time) > 1e-9) {
@@ -21,6 +24,15 @@ namespace {
             return task_id < other.task_id;
         }
     };
+
+    // Helper function: round a root bound up ONLY when every task duration is an integer,
+    // because rounding up is invalid for fractional/decimal task durations.
+    inline double apply_root_integer_ceil(double bound, bool all_integer_durations) {
+        if (all_integer_durations) {
+            return std::ceil(bound - 1e-9);
+        }
+        return bound;
+    }
 }
 
 ScheduleResult BacktrackScheduler::schedule(
@@ -48,12 +60,31 @@ ScheduleResult BacktrackScheduler::schedule(
         return result;
     }
 
+    bool all_integer_durations = true;
+    for (const auto& t : workflow.tasks) {
+        if (std::abs(t.duration - std::round(t.duration)) > 1e-6) {
+            all_integer_durations = false;
+            break;
+        }
+    }
+
     CriticalPathResult cp_res = CriticalPathAnalyzer::analyze(dag);
     result.precedence_lower_bound = cp_res.valid ? cp_res.project_duration : 0.0;
     double total_work = 0.0;
     for (const auto& t : workflow.tasks) total_work += t.duration;
-    result.workload_lower_bound = total_work / num_workers;
-    result.lower_bound = std::max(result.precedence_lower_bound, result.workload_lower_bound);
+    result.workload_lower_bound = apply_root_integer_ceil(total_work / num_workers, all_integer_durations);
+
+    if (workflow.k_llm_slots.has_value() && workflow.k_llm_slots.value() > 0) {
+        double total_llm_work = 0.0;
+        for (const auto& t : workflow.tasks) {
+            if (t.uses_llm) total_llm_work += t.duration;
+        }
+        result.llm_lower_bound = apply_root_integer_ceil(total_llm_work / workflow.k_llm_slots.value(), all_integer_durations);
+    } else {
+        result.llm_lower_bound = 0.0;
+    }
+
+    result.lower_bound = std::max({result.precedence_lower_bound, result.workload_lower_bound, result.llm_lower_bound});
 
     std::unordered_set<std::string> critical_set(cp_res.critical_tasks.begin(), cp_res.critical_tasks.end());
 
@@ -112,10 +143,14 @@ ScheduleResult BacktrackScheduler::schedule(
             return;
         }
 
-        // Identify busy workers and lowest idle worker
+        // Identify busy workers, running LLM count, and idle workers
         std::unordered_set<int> busy_workers;
+        int running_llm_count = 0;
         for (const auto& r : running_tasks) {
             busy_workers.insert(r.worker_idx);
+            if (r.uses_llm) {
+                running_llm_count++;
+            }
         }
         std::vector<int> idle_workers;
         for (int w = 1; w <= num_workers; ++w) {
@@ -145,21 +180,31 @@ ScheduleResult BacktrackScheduler::schedule(
                 }
             }
         }
-        // Sort ready tasks by descending bottom-level (most critical first), breaking ties by task_id ascending
-        std::sort(ready_tasks.begin(), ready_tasks.end(), [&](const std::string& a, const std::string& b) {
+
+        // Filter startable tasks respecting K
+        std::vector<std::string> startable_tasks;
+        for (const auto& tid : ready_tasks) {
+            const auto& task = dag.get_task(tid);
+            if (!task.uses_llm || !workflow.k_llm_slots.has_value() || running_llm_count < workflow.k_llm_slots.value()) {
+                startable_tasks.push_back(tid);
+            }
+        }
+
+        // Sort startable tasks by descending bottom-level (most critical first), breaking ties by task_id ascending
+        std::sort(startable_tasks.begin(), startable_tasks.end(), [&](const std::string& a, const std::string& b) {
             if (std::abs(bottom_levels[a] - bottom_levels[b]) > 1e-9) {
                 return bottom_levels[a] > bottom_levels[b];
             }
             return a < b;
         });
 
-        if (!idle_workers.empty() && !ready_tasks.empty()) {
+        if (!idle_workers.empty() && !startable_tasks.empty()) {
             // Symmetrical machine reduction: use lowest indexed idle worker
             int w_idx = idle_workers.front();
             std::string wid = "W" + std::to_string(w_idx);
 
-            // Branch A: Assign one of the ready tasks to w_idx at current_time
-            for (const auto& tid : ready_tasks) {
+            // Branch A: Assign one of the startable tasks to w_idx at current_time
+            for (const auto& tid : startable_tasks) {
                 const auto& task = dag.get_task(tid);
                 double start_t = current_time;
                 double finish_t = current_time + task.duration;
@@ -177,7 +222,7 @@ ScheduleResult BacktrackScheduler::schedule(
                 new_st.uses_llm = task.uses_llm;
 
                 scheduled_tasks.push_back(new_st);
-                RunningTaskRecord rtr{finish_t, w_idx, tid};
+                RunningTaskRecord rtr{finish_t, w_idx, tid, task.uses_llm};
                 auto insert_pos = std::lower_bound(running_tasks.begin(), running_tasks.end(), rtr);
                 running_tasks.insert(insert_pos, rtr);
 
@@ -218,7 +263,7 @@ ScheduleResult BacktrackScheduler::schedule(
                 }
             }
         } else if (!running_tasks.empty()) {
-            // No idle workers or no ready tasks: fast-forward to next completion event
+            // No idle workers or no startable tasks: fast-forward to next completion event
             double next_event_time = running_tasks.front().finish_time;
             std::vector<RunningTaskRecord> remaining_running;
             std::vector<std::string> newly_completed;
@@ -252,6 +297,7 @@ ScheduleResult BacktrackScheduler::schedule(
     auto end_time_clock = std::chrono::high_resolution_clock::now();
     result.runtime_us = std::chrono::duration_cast<std::chrono::microseconds>(end_time_clock - start_time_clock).count();
     result.states_explored = states_explored;
+    result.states_pruned = 0;
 
     if (best_schedule.empty()) {
         result.status = limit_reached ? limit_reason : "DEADLOCK_DETECTED";

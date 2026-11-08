@@ -4,6 +4,7 @@
 #include <vector>
 #include <string>
 #include <iomanip>
+#include <random>
 
 #include "dag.hpp"
 #include "validator.hpp"
@@ -762,6 +763,402 @@ void test_task3_llm_slots_and_serial_sgs() {
     std::cout << "  -> Task 3 LLM Slots and Serial SGS Tests PASSED.\n";
 }
 
+// ===================================================================
+// TASK 4: Exact K Branch and Bound, Backtracking, and Lower Bounds
+// ===================================================================
+
+namespace {
+    // Helper to recursively enumerate all topological orders for a DAG
+    void enumerate_all_topo_orders(
+        const DAG& dag,
+        std::vector<std::string>& current_order,
+        std::unordered_set<std::string>& visited,
+        std::vector<std::vector<std::string>>& all_orders
+    ) {
+        if (current_order.size() == dag.get_nodes().size()) {
+            all_orders.push_back(current_order);
+            return;
+        }
+        for (const auto& node : dag.get_nodes()) {
+            if (visited.find(node) == visited.end()) {
+                bool ready = true;
+                for (const auto& p : dag.get_predecessors(node)) {
+                    if (visited.find(p) == visited.end()) {
+                        ready = false;
+                        break;
+                    }
+                }
+                if (ready) {
+                    visited.insert(node);
+                    current_order.push_back(node);
+                    enumerate_all_topo_orders(dag, current_order, visited, all_orders);
+                    current_order.pop_back();
+                    visited.erase(node);
+                }
+            }
+        }
+    }
+
+    // Helper to evaluate makespan of a given task order using Serial SGS
+    double evaluate_serial_order(const Workflow& wf, const DAG& dag, const std::vector<std::string>& order) {
+        int W = wf.number_of_workers;
+        int K = wf.k_llm_slots.value_or(W);
+        bool k_set = wf.k_llm_slots.has_value();
+
+        struct PlacedInterval {
+            double start = 0.0;
+            double finish = 0.0;
+            bool uses_llm = false;
+        };
+        std::vector<PlacedInterval> intervals;
+        std::unordered_map<std::string, double> finish_times;
+
+        for (const auto& tid : order) {
+            const auto& t = dag.get_task(tid);
+            double dur = t.duration;
+            bool uses_llm = t.uses_llm;
+
+            double t_min = 0.0;
+            for (const auto& p : dag.get_predecessors(tid)) {
+                t_min = std::max(t_min, finish_times[p]);
+            }
+
+            std::vector<double> cand_times = { t_min };
+            for (const auto& iv : intervals) {
+                if (iv.finish >= t_min - 1e-9) {
+                    cand_times.push_back(iv.finish);
+                }
+            }
+            std::sort(cand_times.begin(), cand_times.end());
+            cand_times.erase(std::unique(cand_times.begin(), cand_times.end(),
+                [](double a, double b) { return std::abs(a - b) < 1e-9; }), cand_times.end());
+
+            double chosen_start = -1.0;
+            for (double t_cand : cand_times) {
+                double start_int = t_cand;
+                double end_int = t_cand + dur;
+
+                std::vector<double> sample_pts = { start_int };
+                for (const auto& iv : intervals) {
+                    if (iv.start >= start_int - 1e-9 && iv.start < end_int - 1e-9) sample_pts.push_back(iv.start);
+                    if (iv.finish > start_int + 1e-9 && iv.finish < end_int - 1e-9) sample_pts.push_back(iv.finish);
+                }
+                std::sort(sample_pts.begin(), sample_pts.end());
+
+                bool feasible = true;
+                for (double tau : sample_pts) {
+                    double t_eval = tau + 1e-6;
+                    int running_w = 0;
+                    int running_k = 0;
+                    for (const auto& iv : intervals) {
+                        if (iv.start <= t_eval && t_eval < iv.finish) {
+                            running_w++;
+                            if (iv.uses_llm) running_k++;
+                        }
+                    }
+                    if (running_w + 1 > W) { feasible = false; break; }
+                    if (uses_llm && k_set && running_k + 1 > K) { feasible = false; break; }
+                }
+                if (feasible) {
+                    chosen_start = t_cand;
+                    break;
+                }
+            }
+
+            finish_times[tid] = chosen_start + dur;
+            intervals.push_back({ chosen_start, chosen_start + dur, uses_llm });
+        }
+
+        double makespan = 0.0;
+        for (const auto& pair : finish_times) {
+            makespan = std::max(makespan, pair.second);
+        }
+        return makespan;
+    }
+
+    // Brute-force solver: try every precedence-feasible order with Serial SGS and find minimum makespan
+    double brute_force_optimal_makespan(const Workflow& wf, const DAG& dag) {
+        std::vector<std::vector<std::string>> all_orders;
+        std::vector<std::string> current_order;
+        std::unordered_set<std::string> visited;
+        enumerate_all_topo_orders(dag, current_order, visited, all_orders);
+
+        double min_makespan = 1e18;
+        for (const auto& order : all_orders) {
+            double cmax = evaluate_serial_order(wf, dag, order);
+            if (cmax < min_makespan) {
+                min_makespan = cmax;
+            }
+        }
+        return min_makespan;
+    }
+}
+
+void test_task4_oracle() {
+    std::cout << "[TEST] Running Task 4 Oracle Test (40+ Seeded Instances vs Brute-Force)...\n";
+
+    // Use raw std::mt19937 with modulo operator for cross-platform determinism
+    std::mt19937 rng(42);
+    const int INSTANCE_COUNT = 45;
+
+    for (int i = 0; i < INSTANCE_COUNT; ++i) {
+        int n = 5 + static_cast<int>(rng() % 3); // 5 to 7 tasks
+        int W = 3 + static_cast<int>(rng() % 2); // W in {3, 4}
+        int K = 1 + static_cast<int>(rng() % 2); // K in {1, 2} (guaranteed K < W)
+
+        Workflow wf;
+        wf.workflow_id = "oracle_inst_" + std::to_string(i);
+        wf.number_of_workers = W;
+        wf.k_llm_slots = K;
+
+        for (int t = 0; t < n; ++t) {
+            Task task;
+            task.task_id = "T" + std::to_string(t + 1);
+            task.name = "Task " + std::to_string(t + 1);
+            task.duration = 1.0 + static_cast<double>(rng() % 6); // 1 to 6
+            task.uses_llm = ((rng() % 10) < 4); // ~40% LLM tasks
+
+            // Add DAG precedence edges from earlier tasks
+            for (int prev = 0; prev < t; ++prev) {
+                if ((rng() % 10) < 3) { // 30% edge chance
+                    task.dependencies.push_back("T" + std::to_string(prev + 1));
+                }
+            }
+            wf.tasks.push_back(task);
+        }
+
+        DAG dag(wf.tasks);
+
+        // 1. Compute Brute-Force Optimum
+        double bf_opt = brute_force_optimal_makespan(wf, dag);
+
+        // 2. Compute Branch and Bound
+        ScheduleResult res_bnb = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag);
+
+        // 3. Compute Backtracking
+        ScheduleResult res_bt = BacktrackScheduler::schedule(wf, 50000, 5.0, &dag);
+
+        // 4. Compute Greedy
+        ScheduleResult res_greedy = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+
+        // Assertions for every instance:
+        // Branch and Bound (when proven optimal) equals brute-force optimum
+        if (res_bnb.optimality_proven) {
+            TEST_ASSERT(std::abs(res_bnb.makespan - bf_opt) < 1e-9,
+                        "BnB makespan (" + std::to_string(res_bnb.makespan) +
+                        ") must equal brute force optimum (" + std::to_string(bf_opt) + ") on instance " + std::to_string(i));
+        }
+
+        // Backtracking (when proven) equals brute-force optimum
+        if (res_bt.optimality_proven) {
+            TEST_ASSERT(std::abs(res_bt.makespan - bf_opt) < 1e-9,
+                        "Backtracking makespan (" + std::to_string(res_bt.makespan) +
+                        ") must equal brute force optimum (" + std::to_string(bf_opt) + ") on instance " + std::to_string(i));
+        }
+
+        // Greedy >= optimum >= combined lower bound
+        TEST_ASSERT(res_greedy.makespan >= bf_opt - 1e-9,
+                    "Greedy makespan (" + std::to_string(res_greedy.makespan) +
+                    ") cannot be strictly less than optimum (" + std::to_string(bf_opt) + ")");
+        TEST_ASSERT(bf_opt >= res_bnb.lower_bound - 1e-9,
+                    "Optimum (" + std::to_string(bf_opt) +
+                    ") cannot be strictly less than combined lower bound (" + std::to_string(res_bnb.lower_bound) + ")");
+    }
+
+    std::cout << "  -> Task 4 Oracle Test PASSED (all " << INSTANCE_COUNT << " instances verified against brute force).\n";
+}
+
+void test_task4_known_values() {
+    std::cout << "[TEST] Running Task 4 Known-Value Tests...\n";
+
+    // 1. research_pipeline_llm.json (W=2)
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+        wf.number_of_workers = 2;
+
+        // K=1: optimum 33 (greedy CRITICAL_PATH gives 36)
+        wf.k_llm_slots = 1;
+        DAG dag1(wf.tasks);
+        ScheduleResult greedy_k1 = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag1);
+        ScheduleResult bnb_k1 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag1);
+        TEST_ASSERT(std::abs(greedy_k1.makespan - 36.0) < 1e-9, "Greedy CRITICAL_PATH on W=2, K=1 gives 36");
+        TEST_ASSERT(std::abs(bnb_k1.makespan - 33.0) < 1e-9, "BnB on W=2, K=1 must have optimum 33");
+        TEST_ASSERT(bnb_k1.optimality_proven, "BnB on W=2, K=1 must be proven optimal");
+
+        // K=2: optimum 27
+        wf.k_llm_slots = 2;
+        DAG dag2(wf.tasks);
+        ScheduleResult bnb_k2 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag2);
+        TEST_ASSERT(std::abs(bnb_k2.makespan - 27.0) < 1e-9, "BnB on W=2, K=2 must have optimum 27");
+        TEST_ASSERT(bnb_k2.optimality_proven, "BnB on W=2, K=2 must be proven optimal");
+    }
+
+    // 2. research_pipeline_llm_w4.json (W=4)
+    {
+        Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm_w4.json");
+        wf.number_of_workers = 4;
+
+        // K=1: optimum 33
+        wf.k_llm_slots = 1;
+        DAG dag1(wf.tasks);
+        ScheduleResult bnb_w4_k1 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag1);
+        TEST_ASSERT(std::abs(bnb_w4_k1.makespan - 33.0) < 1e-9, "BnB on W=4, K=1 must have optimum 33");
+        TEST_ASSERT(bnb_w4_k1.optimality_proven, "BnB on W=4, K=1 must be proven optimal");
+
+        // K=2: optimum 24
+        wf.k_llm_slots = 2;
+        DAG dag2(wf.tasks);
+        ScheduleResult bnb_w4_k2 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag2);
+        TEST_ASSERT(std::abs(bnb_w4_k2.makespan - 24.0) < 1e-9, "BnB on W=4, K=2 must have optimum 24");
+        TEST_ASSERT(bnb_w4_k2.optimality_proven, "BnB on W=4, K=2 must be proven optimal");
+
+        // K=3: optimum 23
+        wf.k_llm_slots = 3;
+        DAG dag3(wf.tasks);
+        ScheduleResult bnb_w4_k3 = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag3);
+        TEST_ASSERT(std::abs(bnb_w4_k3.makespan - 23.0) < 1e-9, "BnB on W=4, K=3 must have optimum 23");
+        TEST_ASSERT(bnb_w4_k3.optimality_proven, "BnB on W=4, K=3 must be proven optimal");
+
+        // K unset: optimum 21
+        wf.k_llm_slots = std::nullopt;
+        DAG dag_unset(wf.tasks);
+        ScheduleResult bnb_w4_unset = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag_unset);
+        TEST_ASSERT(std::abs(bnb_w4_unset.makespan - 21.0) < 1e-9, "BnB on W=4, K unset must have optimum 21");
+        TEST_ASSERT(bnb_w4_unset.optimality_proven, "BnB on W=4, K unset must be proven optimal");
+    }
+
+    std::cout << "  -> Task 4 Known-Value Tests PASSED.\n";
+}
+
+void test_task4_hand_checkable_bounds() {
+    std::cout << "[TEST] Running Task 4 Hand-Checkable Bounds Test...\n";
+
+    Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+    wf.number_of_workers = 2;
+
+    // W=2, K=1: root LLM lower bound is 25 and is largest of the three bounds
+    {
+        wf.k_llm_slots = 1;
+        DAG dag(wf.tasks);
+        ScheduleResult res = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag);
+        TEST_ASSERT(std::abs(res.llm_lower_bound - 25.0) < 1e-9, "W=2, K=1 root LLM bound must be 25.0");
+        TEST_ASSERT(std::abs(res.precedence_lower_bound - 21.0) < 1e-9, "W=2 root CP bound must be 21.0");
+        TEST_ASSERT(std::abs(res.workload_lower_bound - 21.0) < 1e-9, "W=2 root workload bound must be 21.0");
+        TEST_ASSERT(std::abs(res.lower_bound - 25.0) < 1e-9, "W=2, K=1 combined lower bound must be 25.0");
+        TEST_ASSERT(res.llm_lower_bound > res.precedence_lower_bound, "LLM bound must be strictly larger than CP bound");
+        TEST_ASSERT(res.llm_lower_bound > res.workload_lower_bound, "LLM bound must be strictly larger than workload bound");
+    }
+
+    // W=2, K=2: root LLM bound is 13 (ceil(12.5)), critical path bound 21 is largest
+    {
+        wf.k_llm_slots = 2;
+        DAG dag(wf.tasks);
+        ScheduleResult res = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag);
+        TEST_ASSERT(std::abs(res.llm_lower_bound - 13.0) < 1e-9, "W=2, K=2 root LLM bound must be 13.0");
+        TEST_ASSERT(std::abs(res.precedence_lower_bound - 21.0) < 1e-9, "W=2 root CP bound must be 21.0");
+        TEST_ASSERT(std::abs(res.workload_lower_bound - 21.0) < 1e-9, "W=2 root workload bound must be 21.0");
+        TEST_ASSERT(std::abs(res.lower_bound - 21.0) < 1e-9, "W=2, K=2 combined lower bound must be 21.0");
+        TEST_ASSERT(res.precedence_lower_bound > res.llm_lower_bound, "CP bound must be strictly larger than LLM bound");
+    }
+
+    std::cout << "  -> Task 4 Hand-Checkable Bounds Test PASSED.\n";
+}
+
+void test_task4_regression_node_counts() {
+    std::cout << "[TEST] Running Task 4 Exact Node Counts and Makespans Regression Suite (K not set, m=2)...\n";
+
+    // Branch and Bound exact node counts and makespans:
+    // chain 1 (27), contention 45 (18), diamond 1 (15), graham_anomaly 437 (17),
+    // greedy_suboptimal 56 (9), multiple_critical_paths 1 (19), parallel 1 (17), research 1 (30).
+    struct BnbRegressionEntry {
+        std::string filename;
+        long long expected_states;
+        double expected_makespan;
+    };
+    std::vector<BnbRegressionEntry> bnb_cases = {
+        {"sample_data/chain_workflow.json", 1, 27.0},
+        {"sample_data/contention_workflow.json", 45, 18.0},
+        {"sample_data/diamond_workflow.json", 1, 15.0},
+        {"sample_data/graham_anomaly.json", 437, 17.0},
+        {"sample_data/greedy_suboptimal.json", 56, 9.0},
+        {"sample_data/multiple_critical_paths.json", 1, 19.0},
+        {"sample_data/parallel_workflow.json", 1, 17.0},
+        {"sample_data/research_workflow.json", 1, 30.0}
+    };
+
+    for (const auto& entry : bnb_cases) {
+        Workflow wf = WorkflowReader::read_from_file(entry.filename);
+        wf.number_of_workers = 2;
+        wf.k_llm_slots = std::nullopt;
+        DAG dag(wf.tasks);
+
+        ScheduleResult res = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag);
+        TEST_ASSERT(res.states_explored == entry.expected_states,
+                    "BnB states mismatch on " + entry.filename + ": expected " +
+                    std::to_string(entry.expected_states) + " got " + std::to_string(res.states_explored));
+        TEST_ASSERT(std::abs(res.makespan - entry.expected_makespan) < 1e-9,
+                    "BnB makespan mismatch on " + entry.filename + ": expected " +
+                    std::to_string(entry.expected_makespan) + " got " + std::to_string(res.makespan));
+    }
+
+    // Backtracking exact node counts and makespans:
+    // chain 8 (27), contention 975 (18), diamond 21 (15),
+    // greedy_suboptimal 4603 (9), multiple_critical_paths 161 (19), research 35 (30).
+    struct BtRegressionEntry {
+        std::string filename;
+        long long expected_states;
+        double expected_makespan;
+    };
+    std::vector<BtRegressionEntry> bt_cases = {
+        {"sample_data/chain_workflow.json", 8, 27.0},
+        {"sample_data/contention_workflow.json", 975, 18.0},
+        {"sample_data/diamond_workflow.json", 21, 15.0},
+        {"sample_data/greedy_suboptimal.json", 4603, 9.0},
+        {"sample_data/multiple_critical_paths.json", 161, 19.0},
+        {"sample_data/research_workflow.json", 35, 30.0}
+    };
+
+    for (const auto& entry : bt_cases) {
+        Workflow wf = WorkflowReader::read_from_file(entry.filename);
+        wf.number_of_workers = 2;
+        wf.k_llm_slots = std::nullopt;
+        DAG dag(wf.tasks);
+
+        ScheduleResult res = BacktrackScheduler::schedule(wf, 50000, 5.0, &dag);
+        TEST_ASSERT(res.states_explored == entry.expected_states,
+                    "Backtracking states mismatch on " + entry.filename + ": expected " +
+                    std::to_string(entry.expected_states) + " got " + std::to_string(res.states_explored));
+        TEST_ASSERT(std::abs(res.makespan - entry.expected_makespan) < 1e-9,
+                    "Backtracking makespan mismatch on " + entry.filename + ": expected " +
+                    std::to_string(entry.expected_makespan) + " got " + std::to_string(res.makespan));
+    }
+
+    std::cout << "  -> Task 4 Exact Node Counts Regression Suite PASSED.\n";
+}
+
+void test_task4_pruning() {
+    std::cout << "[TEST] Running Task 4 Pruning Test (with vs without LB_llm)...\n";
+
+    Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+    wf.number_of_workers = 2;
+    wf.k_llm_slots = 1;
+    DAG dag(wf.tasks);
+
+    ScheduleResult res_with_llm = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, true);
+    ScheduleResult res_without_llm = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, false);
+
+    std::cout << "  [research_pipeline_llm W=2, K=1 States Explored]:\n";
+    std::cout << "    With LB_llm:    " << res_with_llm.states_explored << "\n";
+    std::cout << "    Without LB_llm: " << res_without_llm.states_explored << "\n";
+
+    TEST_ASSERT(res_with_llm.states_explored <= res_without_llm.states_explored,
+                "BnB with LB_llm must explore <= states than without LB_llm (with: " +
+                std::to_string(res_with_llm.states_explored) + " vs without: " +
+                std::to_string(res_without_llm.states_explored) + ")");
+
+    std::cout << "  -> Task 4 Pruning Test PASSED.\n";
+}
+
 int main() {
     std::cout << "===================================================================\n";
     std::cout << "          COMPREHENSIVE UNIT & INTEGRATION TEST SUITE\n";
@@ -778,6 +1175,13 @@ int main() {
     test_regression_known_makespans();
     test_json_null_handling();
     test_task3_llm_slots_and_serial_sgs();
+
+    // Task 4 test suites
+    test_task4_oracle();
+    test_task4_known_values();
+    test_task4_hand_checkable_bounds();
+    test_task4_regression_node_counts();
+    test_task4_pruning();
 
     std::cout << "\n===================================================================\n";
     std::cout << "                ALL TESTS PASSED CLEANLY (100%)\n";

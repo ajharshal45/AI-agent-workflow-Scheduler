@@ -119,12 +119,28 @@ ScheduleResult SerialSGS::schedule(
     CriticalPathResult cp_res = CriticalPathAnalyzer::analyze(dag);
     result.precedence_lower_bound = cp_res.valid ? cp_res.project_duration : 0.0;
 
+    bool all_integer_durations = true;
+    for (const auto& t : workflow.tasks) {
+        if (std::abs(t.duration - std::round(t.duration)) > 1e-6) {
+            all_integer_durations = false;
+            break;
+        }
+    }
+
     double total_work = 0.0;
+    double total_llm_work = 0.0;
     for (const auto& t : workflow.tasks) {
         total_work += t.duration;
+        if (t.uses_llm) total_llm_work += t.duration;
     }
-    result.workload_lower_bound = total_work / num_workers;
-    result.lower_bound = std::max(result.precedence_lower_bound, result.workload_lower_bound);
+    result.workload_lower_bound = all_integer_durations ? std::ceil(total_work / num_workers - 1e-9) : (total_work / num_workers);
+
+    if (workflow.k_llm_slots.has_value() && workflow.k_llm_slots.value() > 0) {
+        result.llm_lower_bound = all_integer_durations ? std::ceil(total_llm_work / workflow.k_llm_slots.value() - 1e-9) : (total_llm_work / workflow.k_llm_slots.value());
+    } else {
+        result.llm_lower_bound = 0.0;
+    }
+    result.lower_bound = std::max({result.precedence_lower_bound, result.workload_lower_bound, result.llm_lower_bound});
 
     std::unordered_map<std::string, double> bottom_levels;
     if (cp_res.valid) {

@@ -28,6 +28,10 @@ namespace {
         std::cout << "Makespan (Cmax): " << std::fixed << std::setprecision(2) << res.makespan << "\n";
         std::cout << "Precedence Lower Bound (CP): " << res.precedence_lower_bound << "\n";
         std::cout << "Workload Lower Bound (sum d / m): " << res.workload_lower_bound << "\n";
+        if (res.llm_lower_bound > 0.0) {
+            std::cout << "LLM Lower Bound (sum d_llm / K): " << res.llm_lower_bound << "\n";
+        }
+        std::cout << "Combined Lower Bound: " << res.lower_bound << "\n";
         std::cout << "Overall Worker Utilization: " << (res.worker_utilization * 100.0) << "%\n";
         std::cout << "Total Idle Time: " << res.total_idle_time << "\n";
         std::cout << "States Explored: " << res.states_explored << " | States Pruned: " << res.states_pruned << "\n";
@@ -275,19 +279,43 @@ int main(int argc, char* argv[]) {
         print_schedule_table(res);
     } else if (cmd == "compare") {
         if (argc < 3) {
-            std::cerr << "Usage: ./scheduler compare <filepath> [workers]\n";
+            std::cerr << "Usage: ./scheduler compare <filepath> [workers] [--k <K>]\n";
             return 1;
         }
         std::string filepath = argv[2];
         Workflow wf = WorkflowReader::read_from_file(filepath);
-        if (argc >= 4) {
-            wf.number_of_workers = std::stoi(argv[3]);
+
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--k" || arg == "-k") {
+                if (i + 1 < argc) {
+                    std::string kval = argv[++i];
+                    if (kval == "unset" || kval == "none" || kval == "null") {
+                        wf.k_llm_slots = std::nullopt;
+                    } else {
+                        wf.k_llm_slots = std::stoi(kval);
+                    }
+                }
+            } else if (arg.rfind("--k=", 0) == 0) {
+                std::string kval = arg.substr(4);
+                if (kval == "unset" || kval == "none" || kval == "null") {
+                    wf.k_llm_slots = std::nullopt;
+                } else {
+                    wf.k_llm_slots = std::stoi(kval);
+                }
+            } else {
+                wf.number_of_workers = std::stoi(arg);
+            }
         }
 
         ValidationResult vres = Validator::validate(wf);
         if (!vres.valid) {
             std::cerr << "Validation Error: " << vres.message << "\n";
+            for (const auto& err : vres.errors) std::cerr << "  - " << err << "\n";
             return 1;
+        }
+        for (const auto& w : vres.warnings) {
+            std::cout << "[Warning] " << w << "\n";
         }
 
         DAG dag(wf.tasks);
