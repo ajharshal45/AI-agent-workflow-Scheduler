@@ -131,9 +131,9 @@ powershell -ExecutionPolicy Bypass -File .\tests\api_smoke.ps1
 
 ---
 
-## 4. Frontend Build Verification
+## 4. Frontend Build Check
 
-The React + Vite frontend was verified with:
+The React + Vite frontend was checked with:
 ```bash
 cd frontend
 npm run build

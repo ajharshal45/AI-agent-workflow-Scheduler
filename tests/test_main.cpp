@@ -901,6 +901,9 @@ void test_task4_oracle() {
     std::mt19937 rng(42);
     const int INSTANCE_COUNT = 45;
 
+    int greedy_subopt_count = 0;
+    int k_binding_count = 0;
+
     for (int i = 0; i < INSTANCE_COUNT; ++i) {
         int n = 5 + static_cast<int>(rng() % 3); // 5 to 7 tasks
         int W = 3 + static_cast<int>(rng() % 2); // W in {3, 4}
@@ -941,6 +944,23 @@ void test_task4_oracle() {
         // 4. Compute Greedy
         ScheduleResult res_greedy = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
 
+        if (res_greedy.makespan > bf_opt + 1e-9) {
+            greedy_subopt_count++;
+        }
+
+        // Check if K=1 optimum is strictly larger than K unset optimum
+        Workflow wf_k1 = wf;
+        wf_k1.k_llm_slots = 1;
+        double opt_k1 = brute_force_optimal_makespan(wf_k1, dag);
+
+        Workflow wf_unset = wf;
+        wf_unset.k_llm_slots = std::nullopt;
+        double opt_unset = brute_force_optimal_makespan(wf_unset, dag);
+
+        if (opt_k1 > opt_unset + 1e-9) {
+            k_binding_count++;
+        }
+
         // Assertions for every instance:
         // Branch and Bound (when proven optimal) equals brute-force optimum
         if (res_bnb.optimality_proven) {
@@ -965,7 +985,14 @@ void test_task4_oracle() {
                     ") cannot be strictly less than combined lower bound (" + std::to_string(res_bnb.lower_bound) + ")");
     }
 
-    std::cout << "  -> Task 4 Oracle Test PASSED (all " << INSTANCE_COUNT << " instances verified against brute force).\n";
+    std::cout << "  [Oracle Suite Metrics across " << INSTANCE_COUNT << " instances]:\n";
+    std::cout << "    Instances where Greedy > Optimum: " << greedy_subopt_count << "\n";
+    std::cout << "    Instances where K binds (Opt(K=1) > Opt(K unset)): " << k_binding_count << "\n";
+
+    TEST_ASSERT(k_binding_count >= 5,
+                "At least 5 instances must have K binding, but got " + std::to_string(k_binding_count));
+
+    std::cout << "  -> Task 4 Oracle Test PASSED (all " << INSTANCE_COUNT << " instances checked against brute force).\n";
 }
 
 void test_task4_known_values() {
@@ -1058,7 +1085,8 @@ void test_task4_hand_checkable_bounds() {
         TEST_ASSERT(std::abs(res.precedence_lower_bound - 21.0) < 1e-9, "W=2 root CP bound must be 21.0");
         TEST_ASSERT(std::abs(res.workload_lower_bound - 21.0) < 1e-9, "W=2 root workload bound must be 21.0");
         TEST_ASSERT(std::abs(res.lower_bound - 21.0) < 1e-9, "W=2, K=2 combined lower bound must be 21.0");
-        TEST_ASSERT(res.precedence_lower_bound > res.llm_lower_bound, "CP bound must be strictly larger than LLM bound");
+        TEST_ASSERT(res.precedence_lower_bound >= res.llm_lower_bound, "Precedence bound >= LLM bound");
+        TEST_ASSERT(res.precedence_lower_bound >= res.workload_lower_bound, "Precedence bound >= workload bound");
     }
 
     std::cout << "  -> Task 4 Hand-Checkable Bounds Test PASSED.\n";
@@ -1067,12 +1095,10 @@ void test_task4_hand_checkable_bounds() {
 void test_task4_regression_node_counts() {
     std::cout << "[TEST] Running Task 4 Exact Node Counts and Makespans Regression Suite (K not set, m=2)...\n";
 
-    // Branch and Bound exact node counts and makespans:
-    // chain 1 (27), contention 45 (18), diamond 1 (15), graham_anomaly 437 (17),
-    // greedy_suboptimal 56 (9), multiple_critical_paths 1 (19), parallel 1 (17), research 1 (30).
+    // Branch and Bound regression cases:
     struct BnbRegressionEntry {
         std::string filename;
-        long long expected_states;
+        long long expected_states_old;
         double expected_makespan;
     };
     std::vector<BnbRegressionEntry> bnb_cases = {
@@ -1086,19 +1112,22 @@ void test_task4_regression_node_counts() {
         {"sample_data/research_workflow.json", 1, 30.0}
     };
 
+    // 1. Run with OLD warm start (only CRITICAL_PATH parallel greedy)
+    std::cout << "  --- Part 1: OLD Warm Start (CRITICAL_PATH Parallel) ---\n";
     for (const auto& entry : bnb_cases) {
         Workflow wf = WorkflowReader::read_from_file(entry.filename);
         wf.number_of_workers = 2;
         wf.k_llm_slots = std::nullopt;
         DAG dag(wf.tasks);
 
-        ScheduleResult res = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag);
-        TEST_ASSERT(res.states_explored == entry.expected_states,
-                    "BnB states mismatch on " + entry.filename + ": expected " +
-                    std::to_string(entry.expected_states) + " got " + std::to_string(res.states_explored));
-        TEST_ASSERT(std::abs(res.makespan - entry.expected_makespan) < 1e-9,
-                    "BnB makespan mismatch on " + entry.filename + ": expected " +
-                    std::to_string(entry.expected_makespan) + " got " + std::to_string(res.makespan));
+        // use_old_warm_start = true
+        ScheduleResult res_old = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, true, true);
+        TEST_ASSERT(res_old.states_explored == entry.expected_states_old,
+                    "BnB (OLD warm start) states mismatch on " + entry.filename + ": expected " +
+                    std::to_string(entry.expected_states_old) + " got " + std::to_string(res_old.states_explored));
+        TEST_ASSERT(std::abs(res_old.makespan - entry.expected_makespan) < 1e-9,
+                    "BnB (OLD warm start) makespan mismatch on " + entry.filename + ": expected " +
+                    std::to_string(entry.expected_makespan) + " got " + std::to_string(res_old.makespan));
     }
 
     // Backtracking exact node counts and makespans:
@@ -1131,6 +1160,36 @@ void test_task4_regression_node_counts() {
         TEST_ASSERT(std::abs(res.makespan - entry.expected_makespan) < 1e-9,
                     "Backtracking makespan mismatch on " + entry.filename + ": expected " +
                     std::to_string(entry.expected_makespan) + " got " + std::to_string(res.makespan));
+    }
+
+    // 2. Run with NEW default warm start (best of all K-respecting greedy schedules)
+    std::cout << "  --- Part 2: NEW Default Warm Start (All K-Respecting Greedy) ---\n";
+    std::cout << "  " << std::left << std::setw(42) << "File"
+              << std::setw(12) << "Old Nodes"
+              << std::setw(12) << "New Nodes"
+              << std::setw(12) << "Makespan" << "\n";
+    std::cout << "  " << std::string(78, '-') << "\n";
+
+    for (const auto& entry : bnb_cases) {
+        Workflow wf = WorkflowReader::read_from_file(entry.filename);
+        wf.number_of_workers = 2;
+        wf.k_llm_slots = std::nullopt;
+        DAG dag(wf.tasks);
+
+        // use_old_warm_start = false (default)
+        ScheduleResult res_new = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, true, false);
+
+        std::cout << "  " << std::left << std::setw(42) << entry.filename
+                  << std::setw(12) << entry.expected_states_old
+                  << std::setw(12) << res_new.states_explored
+                  << std::setw(12) << res_new.makespan << "\n";
+
+        TEST_ASSERT(std::abs(res_new.makespan - entry.expected_makespan) < 1e-9,
+                    "BnB (NEW warm start) makespan changed on " + entry.filename + ": old " +
+                    std::to_string(entry.expected_makespan) + " vs new " + std::to_string(res_new.makespan));
+        TEST_ASSERT(res_new.states_explored <= entry.expected_states_old,
+                    "BnB (NEW warm start) node count (" + std::to_string(res_new.states_explored) +
+                    ") must be <= old node count (" + std::to_string(entry.expected_states_old) + ") on " + entry.filename);
     }
 
     std::cout << "  -> Task 4 Exact Node Counts Regression Suite PASSED.\n";

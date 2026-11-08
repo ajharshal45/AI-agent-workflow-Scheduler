@@ -115,7 +115,7 @@ namespace {
             if (!ScheduleChecker::verify(dag, wf.number_of_workers, sched_bnb, err)) {
                 std::cerr << "Schedule checker violation: " << err << "\n";
             } else {
-                std::cout << "[Schedule Checker] Invariants strictly verified for all schedules.\n";
+                std::cout << "[Schedule Checker] Invariants strictly checked for all schedules.\n";
             }
 
             print_schedule_table(sched_bnb);

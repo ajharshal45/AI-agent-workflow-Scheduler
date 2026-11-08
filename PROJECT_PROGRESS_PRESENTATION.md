@@ -190,7 +190,7 @@ backend/tests/test_validation.py::test_self_dependency PASSED            [100%]
 1. **Graph Topologies:** Chains ($1 \to 2 \to 3$), completely disconnected/parallel tasks, and Diamond DAGs ($A \to B, C \to D$).
 2. **Cycle Rejection:** 3-node cyclic dependencies correctly flagged and rejected with full cycle trace.
 3. **Data Integrity:** Missing dependencies, duplicate task IDs, self-dependencies ($A \to A$), non-positive durations.
-4. **API Integration:** Live FastAPI responses verified for all three endpoints.
+4. **API Integration:** Live FastAPI responses tested for all three endpoints.
 
 ---
 

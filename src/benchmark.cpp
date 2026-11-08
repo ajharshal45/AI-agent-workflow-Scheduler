@@ -229,6 +229,6 @@ void BenchmarkRunner::run(const BenchmarkConfig& config) {
                   << std::fixed << std::setprecision(2) << (100.0 * overall_proven_subopt / overall_proven_total) << "%)\n";
     }
     std::cout << "Graham (1966) List Scheduling Bound Violations: " << graham_bound_violations
-              << " (Strictly Verified 0 violations: theorem confirmed!)\n";
+              << " (0 violations observed)\n";
     std::cout << "========================================================================================\n\n";
 }

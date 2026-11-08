@@ -42,7 +42,8 @@ ScheduleResult BranchAndBoundScheduler::schedule(
     long long max_states,
     double time_limit_sec,
     const DAG* prebuilt_dag,
-    bool enable_llm_bound
+    bool enable_llm_bound,
+    bool use_old_warm_start
 ) {
     auto start_time_clock = std::chrono::high_resolution_clock::now();
 
@@ -113,7 +114,15 @@ ScheduleResult BranchAndBoundScheduler::schedule(
     double best_makespan = 1e18;
     std::vector<ScheduledTask> best_schedule;
 
-    if (workflow.k_llm_slots.has_value()) {
+    if (use_old_warm_start) {
+        // OLD warm start: only the CRITICAL_PATH parallel greedy schedule
+        best_greedy_res = GreedyScheduler::schedule(workflow, PriorityPolicy::CRITICAL_PATH, &dag);
+        if (best_greedy_res.status == "OPTIMAL" || best_greedy_res.status == "HEURISTIC") {
+            best_makespan = best_greedy_res.makespan;
+            best_schedule = best_greedy_res.tasks;
+        }
+    } else {
+        // NEW default warm start: best of all K-respecting greedy schedules (parallel and serial, all 7 policies)
         std::vector<PriorityPolicy> policies = {
             PriorityPolicy::CRITICAL_PATH,
             PriorityPolicy::LPT,
@@ -136,12 +145,6 @@ ScheduleResult BranchAndBoundScheduler::schedule(
                 best_schedule = r_ser.tasks;
                 best_greedy_res = r_ser;
             }
-        }
-    } else {
-        best_greedy_res = GreedyScheduler::schedule(workflow, PriorityPolicy::CRITICAL_PATH, &dag);
-        if (best_greedy_res.status == "OPTIMAL" || best_greedy_res.status == "HEURISTIC") {
-            best_makespan = best_greedy_res.makespan;
-            best_schedule = best_greedy_res.tasks;
         }
     }
 

@@ -36,6 +36,37 @@ jobs:
       - name: Run Test Suite
         run: ./test_runner
 
+      - name: Run CLI Comparisons and Log Output
+        run: |
+          set +e
+          {
+            echo "=== ./scheduler compare sample_data/research_pipeline_llm.json 2 --k 1 ==="
+            ./scheduler compare sample_data/research_pipeline_llm.json 2 --k 1
+            echo ""
+            echo "=== ./scheduler compare sample_data/research_pipeline_llm.json 2 --k 2 ==="
+            ./scheduler compare sample_data/research_pipeline_llm.json 2 --k 2
+            echo ""
+            echo "=== ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k 1 ==="
+            ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k 1
+            echo ""
+            echo "=== ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k 2 ==="
+            ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k 2
+            echo ""
+            echo "=== ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k 3 ==="
+            ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k 3
+            echo ""
+            echo "=== ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k unset ==="
+            ./scheduler compare sample_data/research_pipeline_llm_w4.json 4 --k unset
+          } > cli-results.txt 2>&1
+          cat cli-results.txt
+          exit 0
+
+      - name: Upload CLI Results Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-results.txt
+          path: cli-results.txt
+
   windows-build-server:
     name: Build Server & Smoke Test (Windows MSYS2/MinGW)
     runs-on: windows-latest

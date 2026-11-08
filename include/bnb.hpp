@@ -12,7 +12,8 @@ public:
         long long max_states = 50000,
         double time_limit_sec = 5.0,
         const DAG* prebuilt_dag = nullptr,
-        bool enable_llm_bound = true
+        bool enable_llm_bound = true,
+        bool use_old_warm_start = false
     );
 };
 

@@ -148,7 +148,7 @@ All endpoints mirror the API specification with full CORS support:
 
 ---
 
-## 6. Verified Experimental Results
+## 6. Experimental Results
 
 All numbers below were measured directly from native execution:
 
