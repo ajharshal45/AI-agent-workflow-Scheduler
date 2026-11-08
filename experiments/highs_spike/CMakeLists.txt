@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.15)
+project(highs_spike LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(FetchContent)
+
+# Pin HiGHS to release tag v1.8.0
+# Reason: v1.8.0 is the latest stable release (October 2024) with full C++17 support,
+# modern CMake target export (highs::highs), and official FetchContent support.
+FetchContent_Declare(
+    highs
+    GIT_REPOSITORY https://github.com/ERGO-Code/HiGHS.git
+    GIT_TAG        v1.8.0
+    GIT_SHALLOW    TRUE
+)
+
+# Disable HiGHS internal testing and standalone apps to accelerate build time
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(FAST_BUILD ON CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+
+FetchContent_MakeAvailable(highs)
+
+add_executable(highs_spike main.cpp)
+target_link_libraries(highs_spike PRIVATE highs::highs)
