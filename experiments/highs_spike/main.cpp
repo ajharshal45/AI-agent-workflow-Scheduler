@@ -2,7 +2,12 @@
 #include <vector>
 #include <cmath>
 #include <cstdlib>
+
+#if __has_include(<highs/Highs.h>)
+#include <highs/Highs.h>
+#else
 #include "Highs.h"
+#endif
 
 int main() {
     std::cout << "=================================================\n";

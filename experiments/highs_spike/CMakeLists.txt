@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(highs_spike LANGUAGES CXX)
+project(highs_spike LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,4 +24,14 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(highs)
 
 add_executable(highs_spike main.cpp)
-target_link_libraries(highs_spike PRIVATE highs::highs)
+
+target_include_directories(highs_spike PRIVATE 
+    ${highs_SOURCE_DIR}/src
+    ${highs_BINARY_DIR}
+)
+
+if (TARGET highs::highs)
+    target_link_libraries(highs_spike PRIVATE highs::highs)
+else()
+    target_link_libraries(highs_spike PRIVATE highs)
+endif()
