@@ -26,6 +26,8 @@ set(SRCS_CORE
     src/random_dag.cpp
     src/benchmark.cpp
     src/visuals.cpp
+    src/token_tracker.cpp
+    src/cost_optimizer.cpp
 )
 
 add_executable(scheduler src/main.cpp ${SRCS_CORE})

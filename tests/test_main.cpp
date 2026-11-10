@@ -18,6 +18,8 @@
 #include "schedule_checker.hpp"
 #include "json_reader.hpp"
 #include "random_dag.hpp"
+#include "token_tracker.hpp"
+#include "cost_optimizer.hpp"
 #include <stdexcept>
 
 struct TestFailureRecord {
@@ -1242,6 +1244,166 @@ void test_task4_pruning() {
     std::cout << "  -> Task 4 Pruning Test PASSED.\n";
 }
 
+void test_sliding_window_token_tracker() {
+    std::cout << "[TEST] Running Sliding Window Token Tracker Tests...\n";
+
+    // Setup: 60s window, 10,000 max TPM, 3 max RPM
+    AgentScheduler::SlidingWindowTokenTracker tracker(64, 60.0, 10000, 3);
+
+    // 1. Transaction at t=0.0: 4,000 tokens, 1 request -> succeeds
+    bool a1 = tracker.try_acquire(0.0, 4000, 1);
+    TEST_ASSERT(a1, "Transaction 1 (4000 tokens at t=0.0) must succeed");
+    TEST_ASSERT(tracker.get_current_tokens(0.0) == 4000, "Tokens at t=0.0 must be 4000");
+    TEST_ASSERT(tracker.get_current_requests(0.0) == 1, "Requests at t=0.0 must be 1");
+
+    // 2. Transaction at t=10.0: 5,000 tokens, 1 request -> succeeds
+    bool a2 = tracker.try_acquire(10.0, 5000, 1);
+    TEST_ASSERT(a2, "Transaction 2 (5000 tokens at t=10.0) must succeed");
+    TEST_ASSERT(tracker.get_current_tokens(10.0) == 9000, "Tokens at t=10.0 must be 9000");
+    TEST_ASSERT(tracker.get_current_requests(10.0) == 2, "Requests at t=10.0 must be 2");
+
+    // 3. At t=20.0: try 2,000 tokens (1 req) -> fails (9000 + 2000 = 11000 > 10000)
+    bool a3 = tracker.try_acquire(20.0, 2000, 1);
+    TEST_ASSERT(!a3, "Transaction 3 at t=20.0 must fail quota check");
+
+    // Hand arithmetic for availability delay:
+    // First transaction (4000 tokens) was at t=0.0, so it expires at t = 0.0 + 60.0 = 60.0.
+    // At t=60.0, tokens in window drop to 5000, allowing 2000 tokens (5000 + 2000 = 7000 <= 10000).
+    // From current time t=20.0, wait delay is exactly 60.0 - 20.0 = 40.0 seconds.
+    double wait_delay = tracker.compute_time_to_availability(20.0, 2000, 1);
+    TEST_ASSERT(std::abs(wait_delay - 40.0) < 1e-6, "Wait delay at t=20.0 must be exactly 40.0s");
+
+    // 4. At t=65.0: t=0.0 transaction has expired (65.0 - 60.0 = 5.0 > 0.0)
+    // Only t=10.0 transaction remains (5000 tokens, 1 request)
+    TEST_ASSERT(tracker.get_current_tokens(65.0) == 5000, "Tokens at t=65.0 after expiration must be 5000");
+    TEST_ASSERT(tracker.get_current_requests(65.0) == 1, "Requests at t=65.0 after expiration must be 1");
+
+    // Acquire 2000 tokens at t=65.0 -> succeeds
+    bool a4 = tracker.try_acquire(65.0, 2000, 1);
+    TEST_ASSERT(a4, "Transaction 4 at t=65.0 must succeed");
+    TEST_ASSERT(tracker.get_current_tokens(65.0) == 7000, "Tokens at t=65.0 must be 7000");
+    TEST_ASSERT(tracker.get_current_requests(65.0) == 2, "Requests at t=65.0 must be 2");
+
+    // 5. RPM limit check: max_rpm = 3. Current is 2.
+    // Try 2 requests -> fails (2 + 2 = 4 > 3)
+    bool a5 = tracker.try_acquire(66.0, 500, 2);
+    TEST_ASSERT(!a5, "Acquiring 2 requests when 2 are active must fail max_rpm=3");
+
+    // Acquire 1 request -> succeeds (total 3)
+    bool a6 = tracker.try_acquire(66.0, 500, 1);
+    TEST_ASSERT(a6, "Acquiring 1 request must succeed (total 3)");
+    TEST_ASSERT(tracker.get_current_requests(66.0) == 3, "Requests at t=66.0 must be 3");
+
+    std::cout << "  -> Sliding Window Token Tracker Tests PASSED.\n";
+}
+
+void test_sliding_window_token_lower_bound() {
+    std::cout << "[TEST] Running Sliding Window Token Lower Bound (LB_token) Tests...\n";
+
+    // Hand arithmetic:
+    // 4 tasks:
+    // T1: duration 5.0, tokens 3000
+    // T2: duration 6.0, tokens 4000
+    // T3: duration 4.0, tokens 4000
+    // T4: duration 5.0, tokens 5000
+    // Total tokens = 3000 + 4000 + 4000 + 5000 = 16000
+    // M_TPM = 10000, Window W = 60.0s
+    // ceil(16000 / 10000) = ceil(1.6) = 2 windows
+    // Window span bound = (2 - 1) * 60.0 = 60.0s
+    // Min duration = min(5.0, 6.0, 4.0, 5.0) = 4.0s
+    // Expected LB_token = 60.0 + 4.0 = 64.0s
+    Workflow wf;
+    wf.workflow_id = "token_bound_test";
+    wf.number_of_workers = 4;
+    wf.m_tpm = 10000;
+    wf.window_duration_sec = 60.0;
+
+    Task t1; t1.task_id = "T1"; t1.duration = 5.0; t1.estimated_tokens = 3000;
+    Task t2; t2.task_id = "T2"; t2.duration = 6.0; t2.estimated_tokens = 4000;
+    Task t3; t3.task_id = "T3"; t3.duration = 4.0; t3.estimated_tokens = 4000;
+    Task t4; t4.task_id = "T4"; t4.duration = 5.0; t4.estimated_tokens = 5000;
+
+    wf.tasks = {t1, t2, t3, t4};
+
+    ScheduleResult res = BranchAndBoundScheduler::schedule(wf, 10000, 5.0);
+    TEST_ASSERT(std::abs(res.token_lower_bound - 64.0) < 1e-6,
+                "Root token_lower_bound must be exactly 64.0s (ceil(16000/10000)-1)*60 + 4 = 64.0");
+    TEST_ASSERT(res.lower_bound >= 64.0 - 1e-6,
+                "Overall lower bound must incorporate token_lower_bound (>= 64.0)");
+
+    std::cout << "  -> Sliding Window Token Lower Bound Tests PASSED.\n";
+}
+
+void test_critical_path_slack_crashing_pareto() {
+    std::cout << "[TEST] Running Critical-Path Slack Crashing (Cost vs Makespan) Tests...\n";
+
+    // Hand arithmetic for 3-task chain T1 -> T2 -> T3:
+    // T1:
+    //   Mode 0 (cheap): duration 10.0s, cost $1.00
+    //   Mode 1 (fast):  duration 4.0s,  cost $4.00
+    //   dt = 6.0, dc = $3.00, efficiency = 6.0 / 3.0 = 2.0 s/$
+    // T2:
+    //   Mode 0 (cheap): duration 10.0s, cost $1.00
+    //   Mode 1 (fast):  duration 6.0s,  cost $5.00
+    //   dt = 4.0, dc = $4.00, efficiency = 4.0 / 4.0 = 1.0 s/$
+    // T3:
+    //   Mode 0 (cheap): duration 10.0s, cost $1.00 (single mode)
+    //
+    // At alpha = 0.0 (min cost):
+    //   Makespan = 10 + 10 + 10 = 30.0s
+    //   Total Cost = 1 + 1 + 1 = $3.00
+    //
+    // At alpha = 1.0 (max crashing / min makespan):
+    //   Both T1 and T2 upgrade to Mode 1
+    //   Makespan = 4 + 6 + 10 = 20.0s
+    //   Total Cost = 4 + 5 + 1 = $10.00
+
+    using namespace AgentScheduler;
+
+    MultiModeTask m1;
+    m1.task_id = "T1";
+    m1.modes = { {"cheap", 10.0, 1.00}, {"fast", 4.0, 4.00} };
+
+    MultiModeTask m2;
+    m2.task_id = "T2";
+    m2.dependencies = {"T1"};
+    m2.modes = { {"cheap", 10.0, 1.00}, {"fast", 6.0, 5.00} };
+
+    MultiModeTask m3;
+    m3.task_id = "T3";
+    m3.dependencies = {"T2"};
+    m3.modes = { {"cheap", 10.0, 1.00} };
+
+    std::vector<MultiModeTask> tasks = {m1, m2, m3};
+
+    // 1. Min cost optimization (alpha = 0.0)
+    ParetoPoint p_min_cost = CostOptimizer::optimize(tasks, 0.0);
+    TEST_ASSERT(std::abs(p_min_cost.makespan - 30.0) < 1e-6,
+                "At alpha=0.0, makespan must be 30.0s (10+10+10)");
+    TEST_ASSERT(std::abs(p_min_cost.total_cost - 3.00) < 1e-6,
+                "At alpha=0.0, total cost must be $3.00 (1+1+1)");
+
+    // 2. Max speed optimization (alpha = 1.0)
+    ParetoPoint p_max_speed = CostOptimizer::optimize(tasks, 1.0);
+    TEST_ASSERT(std::abs(p_max_speed.makespan - 20.0) < 1e-6,
+                "At alpha=1.0, makespan must be 20.0s (4+6+10)");
+    TEST_ASSERT(std::abs(p_max_speed.total_cost - 10.00) < 1e-6,
+                "At alpha=1.0, total cost must be $10.00 (4+5+1)");
+
+    // 3. Pareto frontier generation
+    auto frontier = CostOptimizer::compute_pareto_frontier(tasks, 5);
+    TEST_ASSERT(frontier.size() == 5, "Pareto frontier must contain 5 points");
+    // Frontier must be monotonic: makespan never increases as cost increases
+    for (size_t i = 1; i < frontier.size(); ++i) {
+        TEST_ASSERT(frontier[i].makespan <= frontier[i - 1].makespan + 1e-6,
+                    "Higher alpha must not increase makespan");
+        TEST_ASSERT(frontier[i].total_cost >= frontier[i - 1].total_cost - 1e-6,
+                    "Higher alpha must not decrease total cost");
+    }
+
+    std::cout << "  -> Critical-Path Slack Crashing Tests PASSED.\n";
+}
+
 int main() {
     std::cout << "===================================================================\n";
     std::cout << "          COMPREHENSIVE UNIT & INTEGRATION TEST SUITE\n";
@@ -1276,6 +1438,11 @@ int main() {
     run_test("test_task4_hand_checkable_bounds", test_task4_hand_checkable_bounds);
     run_test("test_task4_regression_node_counts", test_task4_regression_node_counts);
     run_test("test_task4_pruning", test_task4_pruning);
+
+    // Production Features: Sliding Window Token Tracker, LB_token, and Cost Optimizer
+    run_test("test_sliding_window_token_tracker", test_sliding_window_token_tracker);
+    run_test("test_sliding_window_token_lower_bound", test_sliding_window_token_lower_bound);
+    run_test("test_critical_path_slack_crashing_pareto", test_critical_path_slack_crashing_pareto);
 
     if (failures.empty()) {
         std::cout << "\n===================================================================\n";

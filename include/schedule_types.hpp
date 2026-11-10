@@ -39,7 +39,8 @@ struct ScheduleResult {
     double precedence_lower_bound = 0.0;
     double workload_lower_bound = 0.0;
     double llm_lower_bound = 0.0;
-    double lower_bound = 0.0; // max(precedence, workload, llm)
+    double token_lower_bound = 0.0; // Admissible sliding-window token lower bound
+    double lower_bound = 0.0; // max(precedence, workload, llm, token)
 
     double worker_utilization = 0.0; // overall utilization [0..1]
     double total_busy_time = 0.0;

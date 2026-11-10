@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <stdexcept>
 #include <optional>
+#include <cstdint>
 
 // Represents a single task in a workflow DAG
 struct Task {
@@ -17,6 +18,7 @@ struct Task {
     std::string task_type = "default";
     int input_order = 0;                   // Order of definition in input file (for LIST policy)
     bool uses_llm = false;                 // Whether this task consumes an LLM slot
+    uint32_t estimated_tokens = 0;         // Estimated token consumption for rate-limit tracking
 };
 
 // Represents a full workflow definition
@@ -25,6 +27,9 @@ struct Workflow {
     std::string name;
     int number_of_workers = 1;
     std::optional<int> k_llm_slots = std::nullopt; // Concurrency limit on LLM tasks (nullopt = unconstrained)
+    std::optional<uint32_t> m_tpm = std::nullopt;  // Rolling Tokens-Per-Minute limit (nullopt = unconstrained)
+    std::optional<uint32_t> m_rpm = std::nullopt;  // Rolling Requests-Per-Minute limit (nullopt = unconstrained)
+    double window_duration_sec = 60.0;             // Sliding window horizon in seconds (default 60.0s)
     std::vector<Task> tasks;
 };
 
