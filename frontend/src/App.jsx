@@ -38,15 +38,18 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [globalError, setGlobalError] = useState(null);
 
-  // Check health and load initial samples on mount
+  // Check health and load initial samples on mount with auto-retry
   useEffect(() => {
     let isMounted = true;
+    let timer = null;
 
     async function init() {
       try {
         await api.getHealth();
         if (!isMounted) return;
         setIsBackendOnline(true);
+        setGlobalError(null);
+        if (timer) clearInterval(timer);
 
         // Fetch sample workflow catalog
         const sampleRes = await api.getSampleWorkflows();
@@ -75,7 +78,14 @@ export default function App() {
     }
 
     init();
-    return () => { isMounted = false; };
+    timer = setInterval(() => {
+      init();
+    }, 2000);
+
+    return () => {
+      isMounted = false;
+      if (timer) clearInterval(timer);
+    };
   }, []);
 
   // Compute validation, critical path, and initial greedy schedule for a workflow

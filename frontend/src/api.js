@@ -2,7 +2,7 @@
  * api.js - Backend REST API Client for AI Agent Workflow Scheduler
  */
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || (typeof window !== 'undefined' && window.location.port === '5173' ? '/api' : 'http://127.0.0.1:8000');
 
 async function handleResponse(response) {
   if (!response.ok) {
