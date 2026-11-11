@@ -1,0 +1,71 @@
+{
+  "actual_makespan_sec": 3.571707,
+  "planned_makespan_sec": 12.0,
+  "provider_name": "Mock Simulator (Deterministic Offline)",
+  "speedup_vs_serial": 1.2559148328796288,
+  "tasks": [
+    {
+      "actual_duration_sec": 0.8646478,
+      "actual_finish_sec": 0.8666217,
+      "actual_start_sec": 0.0019199,
+      "generated_output": "### Architectural Blueprint & Protocol Specification - Architecture: Decoupled Multi-Worker Master-Agent DAG Scheduler. - State Channels: Non-blocking atomic priority ring buffers with zero-copy handoffs. - Precedence Constraints: Directed acyclic graphs mapped via Kahn's algorithm. - Resource Quotas: Sliding-window TPM tracker enforcing max tokens/minute. - Schema Definition: JSON 2020-12 backward-compatible project envelope. ",
+      "planned_finish_sec": 3.0,
+      "planned_start_sec": 0.0,
+      "role_name": "System Architect Agent",
+      "task_id": "T1_Architect",
+      "total_tokens": 251,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 0.9166452,
+      "actual_finish_sec": 1.7834144,
+      "actual_start_sec": 0.8666821,
+      "generated_output": "### React Live Gantt & Worker Dashboard ```jsx export function LiveGanttTimeline({ tasks, makespan }) { return ( <div className=\"gantt-canvas\"> {tasks.map((t) => ( <div key={t.task_id} className=\"gantt-bar active-pulse\" style={{ left: `${(t.start / makespan) * 100}%`, width: `${(t.duration / makespan) * 100}%` }}> <span>{t.role_name} (W{t.worker_id})</span> </div> ))} </div> ); } ``` Verified: Supports real-time bezier dependency curves and CSS pulsing animations. ",
+      "planned_finish_sec": 7.0,
+      "planned_start_sec": 3.0,
+      "role_name": "Frontend Engineer Agent",
+      "task_id": "T3_Frontend",
+      "total_tokens": 265,
+      "worker_id": 2
+    },
+    {
+      "actual_duration_sec": 1.0570914,
+      "actual_finish_sec": 1.9238743,
+      "actual_start_sec": 0.8667196,
+      "generated_output": "### Native C++17 Task Queue Implementation ```cpp template <typename T> class SafeAgentQueue { std::queue<T> queue_; mutable std::mutex mtx_; std::condition_variable cv_; public: void push(T task) { std::lock_guard<std::mutex> lock(mtx_); queue_.push(std::move(task)); cv_.notify_one(); } bool pop(T& val, std::chrono::milliseconds timeout) { std::unique_lock<std::mutex> lock(mtx_); if (!cv_.wait_for(lock, timeout, [this] { return !queue_.empty(); })) return false; val = std::move(queue_.front()); queue_.pop(); return true; } }; ``` Passed verification: Zero lock contention under 4 parallel worker threads. ",
+      "planned_finish_sec": 7.0,
+      "planned_start_sec": 3.0,
+      "role_name": "Backend Engineer Agent",
+      "task_id": "T2_Backend",
+      "total_tokens": 303,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 0.9028577,
+      "actual_finish_sec": 2.8268099,
+      "actual_start_sec": 1.9239381,
+      "generated_output": "### QA Test Suite & Boundary Assertions - [PASS] Precedence Invariant: Verified S_v >= C_u for all topological dependencies. - [PASS] Worker Non-Overlap: Confirmed Worker 1 and Worker 2 zero task collisions. - [PASS] Stress Test: 50 concurrent tasks completed without deadlock or race condition. - Coverage: 100% branch coverage across worker synchronization primitives. ",
+      "planned_finish_sec": 10.0,
+      "planned_start_sec": 7.0,
+      "role_name": "QA & Test Engineer Agent",
+      "task_id": "T4_QAEngineer",
+      "total_tokens": 247,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 0.7445177,
+      "actual_finish_sec": 3.571405,
+      "actual_start_sec": 2.8268652,
+      "generated_output": "### Staff Code Review & Release Sign-Off - Performance Audit: Clean O(V + E) Kahn topological sort and CPM Dynamic Programming. - Resource Safety: Memory usage under 15MB, thread pools cleanly joined without leakage. - Final Verdict: PRODUCTION READY. Approved for deployment and live viva demonstration. ",
+      "planned_finish_sec": 12.0,
+      "planned_start_sec": 10.0,
+      "role_name": "Staff Code Reviewer Agent",
+      "task_id": "T5_StaffReviewer",
+      "total_tokens": 220,
+      "worker_id": 1
+    }
+  ],
+  "total_tokens_consumed": 1286,
+  "worker_count": 2,
+  "workflow_id": "fullstack_ai_team_01"
+}
