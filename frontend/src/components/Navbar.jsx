@@ -8,8 +8,7 @@ import {
   BarChart3,
   FlaskConical,
   BookOpen,
-  Wifi,
-  WifiOff,
+  Bot,
 } from 'lucide-react';
 
 export default function Navbar({ activeTab, setActiveTab, isBackendOnline, currentWorkflow }) {
@@ -22,6 +21,7 @@ export default function Navbar({ activeTab, setActiveTab, isBackendOnline, curre
     { id: 'comparison', label: 'Comparison', icon: BarChart3 },
     { id: 'benchmark', label: 'Benchmark Lab', icon: FlaskConical },
     { id: 'about', label: 'DAA Algorithms', icon: BookOpen },
+    { id: 'harness', label: 'Live Agent Dispatcher', icon: Bot },
   ];
 
   return (

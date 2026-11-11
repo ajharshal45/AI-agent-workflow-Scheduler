@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BarChart3, TrendingUp, ShieldCheck, Zap, AlertTriangle, ArrowRight, Play, CheckCircle2 } from 'lucide-react';
+import { BarChart3, TrendingUp, ShieldCheck, Zap, AlertTriangle, Play } from 'lucide-react';
 import { api } from '../api';
 
 function MiniGantt({ schedule, m, title, highlightColor }) {
@@ -14,7 +14,7 @@ function MiniGantt({ schedule, m, title, highlightColor }) {
   });
 
   return (
-    <div style={{ flex: 1, minWidth: '300px', background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+    <div style={{ flex: 1, minWidth: '320px', background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
         <span style={{ fontWeight: 700, fontSize: '0.9rem', color: highlightColor }}>{title}</span>
         <span className="mono" style={{ fontWeight: 800, fontSize: '1.1rem', color: highlightColor }}>Makespan: {makespan}s</span>
@@ -23,8 +23,8 @@ function MiniGantt({ schedule, m, title, highlightColor }) {
         {workers.map((wid) => {
           const tasks = workerTasks[wid] || [];
           return (
-            <div key={wid} style={{ display: 'flex', alignItems: 'center', height: '26px' }}>
-              <div style={{ width: '32px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>{wid}</div>
+            <div key={wid} style={{ display: 'flex', alignItems: 'center', height: '28px' }}>
+              <div style={{ width: '36px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)' }}>{wid}</div>
               <div style={{ flex: 1, position: 'relative', height: '100%', background: 'rgba(0,0,0,0.25)', borderRadius: '4px', overflow: 'hidden' }}>
                 {tasks.map((task) => {
                   const left = (task.start_time / makespan) * 100;
@@ -36,7 +36,8 @@ function MiniGantt({ schedule, m, title, highlightColor }) {
                       style={{
                         position: 'absolute',
                         left: `${left}%`,
-                        width: `${Math.max(width, 1.5)}%`,
+                        width: `${Math.max(width, 4)}%`,
+                        minWidth: '28px',
                         top: '1px',
                         bottom: '1px',
                         background: isBottleneck ? '#ef4444' : '#3b82f6',
@@ -49,11 +50,12 @@ function MiniGantt({ schedule, m, title, highlightColor }) {
                         justifyContent: 'center',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
-                        padding: '0 2px'
+                        padding: '0 4px',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
                       }}
-                      title={`${task.task_id} [${task.start_time}-${task.finish_time}] (d=${task.duration})`}
+                      title={`${task.task_id} [${task.start_time}s - ${task.finish_time}s] (dur=${task.duration}s)`}
                     >
-                      {task.task_id} ({task.duration})
+                      {task.task_id} ({task.duration}s)
                     </div>
                   );
                 })}
@@ -338,7 +340,8 @@ export default function ComparisonView({
                       left: 0,
                       top: 0,
                       bottom: 0,
-                      width: `${Math.max(widthPct, 2)}%`,
+                      width: `${Math.max(widthPct, 16)}%`,
+                      minWidth: '125px',
                       background: isBest
                         ? 'linear-gradient(90deg, #10b981, #059669)'
                         : 'linear-gradient(90deg, #6366f1, #4f46e5)',

@@ -28,9 +28,30 @@ public:
         StreamCallback live_stream_cb = nullptr
     );
 
+    // Generates a naive / common-flow schedule (FIFO dispatching without critical-path awareness)
+    static ScheduleResult build_common_naive_schedule(
+        const Workflow& workflow,
+        int num_workers
+    );
+
+    // Executes both Common Naive Flow and DAA Optimized Schedule side-by-side and returns comparison
+    ScheduleComparisonResult execute_comparison(
+        const Workflow& workflow,
+        const ScheduleResult& common_schedule,
+        const ScheduleResult& optimized_schedule,
+        const std::unordered_map<std::string, AgentTaskSpec>& task_specs,
+        StreamCallback live_stream_cb = nullptr
+    );
+
     // Exports the execution results and metrics to a structured JSON file
     static void export_trace_to_json(
         const LiveRunMetrics& metrics,
+        const std::string& filepath
+    );
+
+    // Exports the comparison results to a structured JSON file
+    static void export_comparison_to_json(
+        const ScheduleComparisonResult& comparison,
         const std::string& filepath
     );
 

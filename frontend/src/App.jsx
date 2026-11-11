@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import DashboardView from './components/DashboardView';
 import WorkflowBuilderView from './components/WorkflowBuilderView';
@@ -8,6 +8,7 @@ import GanttView from './components/GanttView';
 import ComparisonView from './components/ComparisonView';
 import BenchmarkView from './components/BenchmarkView';
 import AboutAlgorithmsView from './components/AboutAlgorithmsView';
+import LiveAgentDispatcherView from './components/LiveAgentDispatcherView';
 import { api } from './api';
 
 const DEFAULT_WORKFLOW = {
@@ -37,6 +38,41 @@ export default function App() {
   const [comparison, setComparison] = useState(null);
   const [loading, setLoading] = useState(false);
   const [globalError, setGlobalError] = useState(null);
+
+  // Compute validation, critical path, and initial greedy schedule for a workflow
+  const refreshWorkflowAlgorithms = useCallback(async (wf) => {
+    setLoading(true);
+    setGlobalError(null);
+    try {
+      // 1. Validation
+      const valRes = await api.validateWorkflow(wf);
+      setValidation(valRes);
+
+      if (!valRes.valid) {
+        setCriticalPath(null);
+        setTopologicalOrder(null);
+        setGreedySchedule(null);
+        setExactSchedule(null);
+        setActiveSchedule(null);
+        setComparison(null);
+        return;
+      }
+
+      // 2. Critical Path
+      const cpRes = await api.getCriticalPath(wf);
+      setCriticalPath(cpRes);
+      setTopologicalOrder(cpRes.topological_order);
+
+      // 3. Greedy Schedule
+      const gRes = await api.scheduleGreedy(wf, 'CRITICAL_PATH');
+      setGreedySchedule(gRes);
+      setActiveSchedule(gRes);
+    } catch (err) {
+      setGlobalError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   // Check health and load initial samples on mount with auto-retry
   useEffect(() => {
@@ -70,7 +106,7 @@ export default function App() {
         }
 
         await refreshWorkflowAlgorithms(DEFAULT_WORKFLOW);
-      } catch (err) {
+      } catch {
         if (!isMounted) return;
         setIsBackendOnline(false);
         setGlobalError('Could not connect to C++ scheduler server at http://127.0.0.1:8000. Start the server with: ./scheduler_server');
@@ -86,42 +122,7 @@ export default function App() {
       isMounted = false;
       if (timer) clearInterval(timer);
     };
-  }, []);
-
-  // Compute validation, critical path, and initial greedy schedule for a workflow
-  const refreshWorkflowAlgorithms = async (wf) => {
-    setLoading(true);
-    setGlobalError(null);
-    try {
-      // 1. Validation
-      const valRes = await api.validateWorkflow(wf);
-      setValidation(valRes);
-
-      if (!valRes.valid) {
-        setCriticalPath(null);
-        setTopologicalOrder(null);
-        setGreedySchedule(null);
-        setExactSchedule(null);
-        setActiveSchedule(null);
-        setComparison(null);
-        return;
-      }
-
-      // 2. Critical Path
-      const cpRes = await api.getCriticalPath(wf);
-      setCriticalPath(cpRes);
-      setTopologicalOrder(cpRes.topological_order);
-
-      // 3. Greedy Schedule
-      const gRes = await api.scheduleGreedy(wf, 'CRITICAL_PATH');
-      setGreedySchedule(gRes);
-      setActiveSchedule(gRes);
-    } catch (err) {
-      setGlobalError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [refreshWorkflowAlgorithms]);
 
   // Handler: Validate button
   const handleValidate = async () => {
@@ -271,6 +272,9 @@ export default function App() {
             workflow={workflow}
             criticalPath={criticalPath}
             topologicalOrder={topologicalOrder}
+            sampleList={sampleList}
+            onLoadSample={handleLoadSample}
+            loading={loading}
           />
         )}
 
@@ -303,6 +307,8 @@ export default function App() {
         {activeTab === 'benchmark' && <BenchmarkView />}
 
         {activeTab === 'about' && <AboutAlgorithmsView />}
+
+        {activeTab === 'harness' && <LiveAgentDispatcherView />}
       </main>
     </div>
   );

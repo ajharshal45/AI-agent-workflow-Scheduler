@@ -1,11 +1,44 @@
-import React from 'react';
-import { Clock, ArrowRight, ShieldAlert, BookOpen, Layers } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Clock, ArrowRight, ShieldAlert, BookOpen, Layers, Filter, ArrowUpDown, GitCommit } from 'lucide-react';
 
 export default function CriticalPathView({ workflow, criticalPath, topologicalOrder }) {
-  const metrics = criticalPath?.task_metrics || {};
-  const order = criticalPath?.topological_order || Object.keys(metrics);
-  const cpTasks = criticalPath?.critical_path || [];
+  const [showCriticalOnly, setShowCriticalOnly] = useState(false);
+  const [sortField, setSortField] = useState('topo'); // 'topo', 'slack', 'es', 'lf'
+
+  const metrics = useMemo(() => criticalPath?.task_metrics || {}, [criticalPath]);
+  const cpTasks = useMemo(() => criticalPath?.critical_path || [], [criticalPath]);
   const projectDuration = criticalPath?.project_duration || 0;
+
+  // Utilize Kahn's topological order prop
+  const effectiveTopoOrder = useMemo(() => {
+    if (topologicalOrder && Array.isArray(topologicalOrder) && topologicalOrder.length > 0) {
+      return topologicalOrder;
+    }
+    if (criticalPath?.topological_order && Array.isArray(criticalPath.topological_order)) {
+      return criticalPath.topological_order;
+    }
+    return Object.keys(metrics);
+  }, [topologicalOrder, criticalPath, metrics]);
+
+  // Filtered and sorted task list for table
+  const displayedTasks = useMemo(() => {
+    let list = [...effectiveTopoOrder];
+
+    if (showCriticalOnly) {
+      list = list.filter((tid) => metrics[tid]?.is_critical);
+    }
+
+    if (sortField === 'slack') {
+      list.sort((a, b) => (metrics[a]?.slack ?? 0) - (metrics[b]?.slack ?? 0));
+    } else if (sortField === 'es') {
+      list.sort((a, b) => (metrics[a]?.ES ?? 0) - (metrics[b]?.ES ?? 0));
+    } else if (sortField === 'lf') {
+      list.sort((a, b) => (metrics[a]?.LF ?? 0) - (metrics[b]?.LF ?? 0));
+    }
+    // 'topo' retains topological order sequence
+
+    return list;
+  }, [effectiveTopoOrder, showCriticalOnly, sortField, metrics]);
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -53,6 +86,40 @@ export default function CriticalPathView({ workflow, criticalPath, topologicalOr
           </div>
         </div>
       </div>
+
+      {/* Kahn's Topological Sort Sequence Badge Row */}
+      {effectiveTopoOrder.length > 0 && (
+        <div className="card" style={{ padding: '0.85rem 1.25rem', background: 'rgba(59, 130, 246, 0.05)', borderColor: 'rgba(59, 130, 246, 0.2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <GitCommit size={16} style={{ color: 'var(--primary)' }} />
+              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Kahn's Topological Sort Linearization:
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              {effectiveTopoOrder.map((tid, idx) => (
+                <React.Fragment key={tid}>
+                  <span
+                    className="badge mono"
+                    style={{
+                      background: metrics[tid]?.is_critical ? 'rgba(239, 68, 68, 0.15)' : 'rgba(59, 130, 246, 0.15)',
+                      color: metrics[tid]?.is_critical ? '#f87171' : 'var(--primary)',
+                      border: metrics[tid]?.is_critical ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid rgba(59, 130, 246, 0.25)',
+                      padding: '0.2rem 0.5rem',
+                    }}
+                  >
+                    {tid}
+                  </span>
+                  {idx < effectiveTopoOrder.length - 1 && (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>&rarr;</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Critical Path Reconstructed Sequence */}
       <div className="card">
@@ -109,10 +176,36 @@ export default function CriticalPathView({ workflow, criticalPath, topologicalOr
 
       {/* Dynamic Programming Metrics Table */}
       <div className="card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: '1rem' }}>
           <h3 className="card-title">
             <Layers size={18} style={{ color: 'var(--primary)' }} /> Dynamic Programming Pass Results (ES, EF, LS, LF, Slack)
           </h3>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <ArrowUpDown size={14} style={{ color: 'var(--text-muted)' }} />
+              <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Sort by:</label>
+              <select
+                className="form-select"
+                style={{ padding: '0.2rem 0.5rem', fontSize: '0.8rem' }}
+                value={sortField}
+                onChange={(e) => setSortField(e.target.value)}
+              >
+                <option value="topo">Topological Order</option>
+                <option value="slack">Slack (Ascending)</option>
+                <option value="es">Earliest Start (ES)</option>
+                <option value="lf">Latest Finish (LF)</option>
+              </select>
+            </div>
+
+            <button
+              className={`btn btn-sm ${showCriticalOnly ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ fontSize: '0.8rem' }}
+              onClick={() => setShowCriticalOnly(!showCriticalOnly)}
+            >
+              <Filter size={14} /> {showCriticalOnly ? 'Showing Critical Only' : 'Show Critical Only'}
+            </button>
+          </div>
         </div>
 
         <div className="table-wrapper">
@@ -131,7 +224,7 @@ export default function CriticalPathView({ workflow, criticalPath, topologicalOr
               </tr>
             </thead>
             <tbody>
-              {order.map((tid) => {
+              {displayedTasks.map((tid) => {
                 const m = metrics[tid];
                 if (!m) return null;
                 const isCrit = m.is_critical;

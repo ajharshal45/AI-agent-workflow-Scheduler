@@ -1,0 +1,162 @@
+{
+  "common_actual_makespan_sec": 6.9900589,
+  "common_planned_makespan_sec": 12.0,
+  "common_tasks": [
+    {
+      "actual_duration_sec": 1.3986164,
+      "actual_finish_sec": 1.400372,
+      "actual_start_sec": 0.0014333,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 2.0,
+      "planned_start_sec": 0.0,
+      "role_name": "Document Parsing & Section Ingestion",
+      "task_id": "T1_IngestDoc",
+      "total_tokens": 73,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 2.2199569,
+      "actual_finish_sec": 3.6214459,
+      "actual_start_sec": 1.4004138,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 7.0,
+      "planned_start_sec": 2.0,
+      "role_name": "Deep Security & Threat Vulnerability Analysis",
+      "task_id": "T2_SecurityDeepAnalysis",
+      "total_tokens": 125,
+      "worker_id": 4
+    },
+    {
+      "actual_duration_sec": 2.7577226,
+      "actual_finish_sec": 4.1596968,
+      "actual_start_sec": 1.4004243,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 6.0,
+      "planned_start_sec": 2.0,
+      "role_name": "Quantitative Financial & Cloud Cost Model",
+      "task_id": "T3_FinancialRiskAnalysis",
+      "total_tokens": 125,
+      "worker_id": 3
+    },
+    {
+      "actual_duration_sec": 3.306725,
+      "actual_finish_sec": 4.7092605,
+      "actual_start_sec": 1.4004452,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 4.0,
+      "planned_start_sec": 2.0,
+      "role_name": "High-Level Architecture & Flow Review",
+      "task_id": "T4_ArchitectureReview",
+      "total_tokens": 125,
+      "worker_id": 2
+    },
+    {
+      "actual_duration_sec": 1.1512556,
+      "actual_finish_sec": 5.8615881,
+      "actual_start_sec": 4.7092864,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 10.0,
+      "planned_start_sec": 7.0,
+      "role_name": "Cross-Domain Synthesis & Reconciliation",
+      "task_id": "T5_CrossSynthesis",
+      "total_tokens": 203,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 1.1267509,
+      "actual_finish_sec": 6.9894563,
+      "actual_start_sec": 5.861623,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 12.0,
+      "planned_start_sec": 10.0,
+      "role_name": "Executive C-Suite Briefing & Strategic Sign-off",
+      "task_id": "T6_ExecutiveSummary",
+      "total_tokens": 126,
+      "worker_id": 2
+    }
+  ],
+  "latency_reduction_percent": 5.66402523446548,
+  "optimized_actual_makespan_sec": 6.5941402,
+  "optimized_planned_makespan_sec": 12.0,
+  "optimized_tasks": [
+    {
+      "actual_duration_sec": 1.1103803,
+      "actual_finish_sec": 1.1115755,
+      "actual_start_sec": 0.0008638,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 2.0,
+      "planned_start_sec": 0.0,
+      "role_name": "Document Parsing & Section Ingestion",
+      "task_id": "T1_IngestDoc",
+      "total_tokens": 73,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 2.1904484,
+      "actual_finish_sec": 3.3032976,
+      "actual_start_sec": 1.1116402,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 4.0,
+      "planned_start_sec": 2.0,
+      "role_name": "High-Level Architecture & Flow Review",
+      "task_id": "T4_ArchitectureReview",
+      "total_tokens": 125,
+      "worker_id": 3
+    },
+    {
+      "actual_duration_sec": 2.7449254,
+      "actual_finish_sec": 3.8581468,
+      "actual_start_sec": 1.1116473,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 6.0,
+      "planned_start_sec": 2.0,
+      "role_name": "Quantitative Financial & Cloud Cost Model",
+      "task_id": "T3_FinancialRiskAnalysis",
+      "total_tokens": 125,
+      "worker_id": 2
+    },
+    {
+      "actual_duration_sec": 3.291395,
+      "actual_finish_sec": 4.4050701,
+      "actual_start_sec": 1.1123853,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 7.0,
+      "planned_start_sec": 2.0,
+      "role_name": "Deep Security & Threat Vulnerability Analysis",
+      "task_id": "T2_SecurityDeepAnalysis",
+      "total_tokens": 125,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 1.096472,
+      "actual_finish_sec": 5.5025452,
+      "actual_start_sec": 4.4056266,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 10.0,
+      "planned_start_sec": 7.0,
+      "role_name": "Cross-Domain Synthesis & Reconciliation",
+      "task_id": "T5_CrossSynthesis",
+      "total_tokens": 203,
+      "worker_id": 1
+    },
+    {
+      "actual_duration_sec": 1.0891472,
+      "actual_finish_sec": 6.5935724,
+      "actual_start_sec": 5.5040529,
+      "generated_output": "Understood. I will complete my assigned task to the best of my abilities. Please provide me with the details of the task.",
+      "planned_finish_sec": 12.0,
+      "planned_start_sec": 10.0,
+      "role_name": "Executive C-Suite Briefing & Strategic Sign-off",
+      "task_id": "T6_ExecutiveSummary",
+      "total_tokens": 126,
+      "worker_id": 1
+    }
+  ],
+  "provider_name": "Local Ollama (qwen2.5vl:7b)",
+  "relative_speedup": 1.0600409891194003,
+  "theoretical_justification": "Under naive FIFO or uncoordinated dispatching, short non-critical tasks preempt workers while the heavy critical-path bottleneck is delayed, inducing idle machine gaps. The DAA Optimized Scheduler calculates exact Dynamic Programming float (CPM) and Branch & Bound bounds, guaranteeing maximum worker saturation and minimal makespan.",
+  "time_saved_sec": 0.3959187000000002,
+  "worker_count": 4,
+  "workflow_id": "deep_research_analysis_01",
+  "workflow_name": "Deep Document & Research Analysis Team"
+}

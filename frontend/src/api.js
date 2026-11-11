@@ -138,4 +138,41 @@ export const api = {
     const res = await fetch(`${API_BASE}/sample-workflows/${filename}`);
     return handleResponse(res);
   },
+
+  async getHarnessLatestTrace() {
+    const res = await fetch(`${API_BASE}/harness/latest-trace`);
+    return handleResponse(res);
+  },
+
+  async runHarness(params) {
+    const res = await fetch(`${API_BASE}/harness/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    return handleResponse(res);
+  },
+
+  async compareHarness(params) {
+    const res = await fetch(`${API_BASE}/harness/compare`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    return handleResponse(res);
+  },
+
+  async getHarnessLatestComparison() {
+    const res = await fetch(`${API_BASE}/harness/latest-comparison`);
+    return handleResponse(res);
+  },
+
+  async openHarnessTerminal(params) {
+    const res = await fetch(`${API_BASE}/harness/open-terminal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    return handleResponse(res);
+  },
 };

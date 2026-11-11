@@ -21,13 +21,14 @@ void print_usage(const char* prog) {
               << "  --workers <int>     Number of execution workers (overrides workflow, default from JSON)\n"
               << "  --provider <name>   LLM Provider: 'mock' (default), 'gemini', 'openai', 'ollama'\n"
               << "  --api-key <key>     API key for cloud provider (Gemini or OpenAI)\n"
-              << "  --model <name>      Model name (e.g. gemini-1.5-flash, gpt-4o-mini, llama3)\n"
+              << "  --model <name>      Model name (e.g. gemini-1.5-flash, gpt-4o-mini, llama3, qwen2.5vl:7b)\n"
               << "  --output <file>     Output trace JSON file (default: agent_harness/execution_trace.json)\n"
+              << "  --compare-common    Benchmark Common Naive Flow vs DAA Optimized Schedule\n"
               << "  --help              Display this help message\n\n"
               << "Examples:\n"
               << "  " << prog << " --provider mock\n"
-              << "  " << prog << " --provider gemini --api-key AIzaSy...\n"
-              << "  " << prog << " --provider ollama --model llama3\n";
+              << "  " << prog << " --workflow agent_harness/sample_workflows/deep_research_analysis.json --compare-common\n"
+              << "  " << prog << " --provider ollama --model qwen2.5vl:7b\n";
 }
 
 int main(int argc, char* argv[]) {
@@ -37,6 +38,7 @@ int main(int argc, char* argv[]) {
     std::string model_name = "";
     std::string output_file = "agent_harness/execution_trace.json";
     int workers_override = -1;
+    bool compare_common = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -52,6 +54,8 @@ int main(int argc, char* argv[]) {
             model_name = argv[++i];
         } else if (arg == "--output" && i + 1 < argc) {
             output_file = argv[++i];
+        } else if (arg == "--compare-common") {
+            compare_common = true;
         } else if (arg == "--help" || arg == "-h") {
             print_usage(argv[0]);
             return 0;
@@ -117,6 +121,28 @@ int main(int argc, char* argv[]) {
     AgentDispatcher dispatcher(client);
 
     // 5. Execute live multi-agent pipeline
+    if (compare_common) {
+        ScheduleResult common_schedule = AgentDispatcher::build_common_naive_schedule(workflow, workflow.number_of_workers);
+        ScheduleComparisonResult comp = dispatcher.execute_comparison(workflow, common_schedule, planned_schedule, task_specs);
+
+        std::string comp_file = "agent_harness/comparison_result.json";
+        AgentDispatcher::export_comparison_to_json(comp, comp_file);
+        std::cout << "-> Head-to-head comparison trace exported to: " << comp_file << "\n\n";
+
+        // Also export optimized trace for default viewer compatibility
+        LiveRunMetrics opt_metrics;
+        opt_metrics.workflow_id = comp.workflow_id;
+        opt_metrics.worker_count = comp.worker_count;
+        opt_metrics.provider_name = comp.provider_name;
+        opt_metrics.planned_makespan_sec = comp.optimized_planned_makespan_sec;
+        opt_metrics.actual_makespan_sec = comp.optimized_actual_makespan_sec;
+        opt_metrics.speedup_vs_serial = comp.relative_speedup;
+        opt_metrics.task_results = comp.optimized_tasks;
+        AgentDispatcher::export_trace_to_json(opt_metrics, output_file);
+
+        return 0;
+    }
+
     LiveRunMetrics metrics = dispatcher.execute_live(workflow, planned_schedule, task_specs);
 
     // 6. Export trace JSON

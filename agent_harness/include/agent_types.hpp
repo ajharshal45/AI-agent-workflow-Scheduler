@@ -50,6 +50,32 @@ struct LiveRunMetrics {
     std::vector<AgentExecutionResult> task_results;
 };
 
+// Comparison result between Common Naive Flow and DAA Optimized Schedule
+struct ScheduleComparisonResult {
+    std::string workflow_id;
+    std::string workflow_name;
+    int worker_count = 2;
+    std::string provider_name;
+
+    // Common Naive Schedule metrics (e.g. naive FIFO or serial without CPM prioritization)
+    double common_planned_makespan_sec = 0.0;
+    double common_actual_makespan_sec = 0.0;
+    double common_idle_time_sec = 0.0;
+    std::vector<AgentExecutionResult> common_tasks;
+
+    // DAA Optimized Schedule metrics (B&B / CPM Dynamic Programming optimal)
+    double optimized_planned_makespan_sec = 0.0;
+    double optimized_actual_makespan_sec = 0.0;
+    double optimized_idle_time_sec = 0.0;
+    std::vector<AgentExecutionResult> optimized_tasks;
+
+    // Comparative Analysis
+    double time_saved_sec = 0.0;
+    double latency_reduction_percent = 0.0;
+    double relative_speedup = 1.0;
+    std::string theoretical_justification;
+};
+
 } // namespace AgentHarness
 
 #endif // AGENT_TYPES_HPP

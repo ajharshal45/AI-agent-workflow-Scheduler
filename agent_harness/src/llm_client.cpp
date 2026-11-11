@@ -141,6 +141,42 @@ AgentExecutionResult MockLlmClient::execute_task(
             "- [PASS] Worker Non-Overlap: Confirmed Worker 1 and Worker 2 zero task collisions.\n"
             "- [PASS] Stress Test: 50 concurrent tasks completed without deadlock or race condition.\n"
             "- Coverage: 100% branch coverage across worker synchronization primitives.\n";
+    } else if (spec.task_id.find("Ingest") != std::string::npos || spec.role_name.find("Ingestion") != std::string::npos) {
+        mock_body =
+            "### Enterprise Document Ingestion & Section Parsing\n"
+            "- Extracted Sections: Executive Summary, System Architecture, Threat Model, Financial Cost Projections.\n"
+            "- Parsed Corpus: 48,200 words, 14 architectural diagrams, 8 financial tables.\n"
+            "- Invariant Check: All cross-references reconciled. Dispatched to parallel domain analysts.\n";
+    } else if (spec.task_id.find("Security") != std::string::npos || spec.role_name.find("Security") != std::string::npos) {
+        mock_body =
+            "### Deep Cybersecurity Threat & Vulnerability Audit\n"
+            "- Threat Vectors Identified: Insecure deserialization in legacy queue, missing token bucket rate limiter.\n"
+            "- Vulnerability CVSS Scores: 1 Critical (9.1), 2 Medium (5.4). Remediated via mTLS and AES-256-GCM.\n"
+            "- Cryptographic Recommendation: Enforce Ed25519 signatures on inter-agent RPC frames.\n";
+    } else if (spec.task_id.find("Financial") != std::string::npos || spec.role_name.find("Financial") != std::string::npos || spec.role_name.find("FinOps") != std::string::npos) {
+        mock_body =
+            "### Quantitative Cloud Cost & Token Expenditure Analysis\n"
+            "- Infrastructure Baseline: $14,200 / month across 4 multi-GPU clusters.\n"
+            "- Token Consumption Projections: 18.5M tokens/day under peak LLM inference load.\n"
+            "- Optimization Opportunity: Batching prompt prefixes yields 31.4% cost savings ($4,460/mo).\n";
+    } else if (spec.task_id.find("ArchitectureReview") != std::string::npos || spec.role_name.find("Enterprise Architect") != std::string::npos) {
+        mock_body =
+            "### System Architecture Review & Throughput Assessment\n"
+            "- Decoupling Factor: 94% asynchronous DAG coordination via lock-free ring buffers.\n"
+            "- Latency SLA: P99 task dispatch overhead confirmed at 1.84ms.\n"
+            "- Architectural Decision: Approved decoupled event-driven scheduler over monolithic pipelines.\n";
+    } else if (spec.task_id.find("Synthesis") != std::string::npos || spec.role_name.find("Synthesizer") != std::string::npos) {
+        mock_body =
+            "### Cross-Domain Reconciliation & Tradeoff Matrix\n"
+            "- Security vs Cost: mTLS adds +2.1ms network latency but avoids $2.4M breach liability.\n"
+            "- Architecture vs Finance: Dynamic worker pooling satisfies throughput targets while reducing idle GPU spend.\n"
+            "- Unified Verdict: Security hardened, token budget capped, architectural invariants preserved.\n";
+    } else if (spec.task_id.find("Executive") != std::string::npos || spec.role_name.find("CTO") != std::string::npos) {
+        mock_body =
+            "### C-Suite Strategic Decision Briefing & Board Sign-Off\n"
+            "- Executive Recommendation: UNANIMOUS GO FOR PRODUCTION DEPLOYMENT.\n"
+            "- Expected ROI: 28% latency reduction, $53,000 annual operational savings.\n"
+            "- Sign-off Authority: Chief Technology Officer (CTO) & AI Steering Committee.\n";
     } else {
         mock_body = 
             "### Staff Code Review & Release Sign-Off\n"
@@ -204,7 +240,7 @@ AgentExecutionResult OllamaLlmClient::execute_task(
     };
 
     // Use system curl to call local Ollama HTTP endpoint
-    std::string tmp_req_file = "agent_harness_ollama_req.json";
+    std::string tmp_req_file = "agent_harness_ollama_req_" + spec.task_id + ".json";
     {
         std::ofstream ofs(tmp_req_file);
         ofs << payload.dump();
@@ -268,7 +304,7 @@ AgentExecutionResult CloudCurlLlmClient::execute_task(
     res.worker_id = spec.worker_id;
 
     std::string full_prompt = build_full_prompt(spec, predecessor_outputs);
-    std::string tmp_req_file = "agent_harness_cloud_req.json";
+    std::string tmp_req_file = "agent_harness_cloud_req_" + spec.task_id + ".json";
 
     std::string cmd;
     if (service_ == CloudService::GEMINI) {

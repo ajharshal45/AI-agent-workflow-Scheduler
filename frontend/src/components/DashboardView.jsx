@@ -6,8 +6,6 @@ import {
   Clock,
   Zap,
   ShieldCheck,
-  CheckCircle2,
-  AlertTriangle,
   ArrowRight,
   TrendingUp,
 } from 'lucide-react';
@@ -31,7 +29,6 @@ export default function DashboardView({
   const cpDuration = criticalPath?.project_duration || 0;
   const greedyMakespan = greedySchedule?.makespan || null;
   const exactMakespan = exactSchedule?.makespan || null;
-  const isOptimal = exactSchedule?.optimality_proven || (greedySchedule?.optimality_proven && greedyMakespan === cpDuration);
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
