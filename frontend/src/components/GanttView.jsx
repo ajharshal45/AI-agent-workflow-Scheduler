@@ -235,15 +235,16 @@ export default function GanttView({
               {/* SVG Dependency Connectors Overlay */}
               {showConnectors && connectors.length > 0 && (
                 <svg
+                  viewBox={`0 0 1000 ${numWorkers * 54 + (numWorkers - 1) * 16}`}
+                  preserveAspectRatio="none"
                   style={{
                     position: 'absolute',
                     top: 0,
-                    left: 90,
-                    right: 0,
+                    left: '90px',
                     width: 'calc(100% - 90px)',
                     height: `${numWorkers * 54 + (numWorkers - 1) * 16}px`,
                     pointerEvents: 'none',
-                    zIndex: 5,
+                    zIndex: 20,
                     overflow: 'visible',
                   }}
                 >
@@ -253,8 +254,9 @@ export default function GanttView({
                       viewBox="0 0 10 10"
                       refX="7"
                       refY="5"
-                      markerWidth="6"
-                      markerHeight="6"
+                      markerWidth="8"
+                      markerHeight="8"
+                      markerUnits="userSpaceOnUse"
                       orient="auto-start-reverse"
                     >
                       <path d="M 0 0 L 10 5 L 0 10 z" fill="#ef4444" />
@@ -264,29 +266,34 @@ export default function GanttView({
                       viewBox="0 0 10 10"
                       refX="7"
                       refY="5"
-                      markerWidth="5"
-                      markerHeight="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      markerUnits="userSpaceOnUse"
                       orient="auto-start-reverse"
                     >
-                      <path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(148, 163, 184, 0.7)" />
+                      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8" />
                     </marker>
                   </defs>
 
                   {connectors.map((c) => {
-                    const strokeColor = c.isCritical ? '#ef4444' : 'rgba(148, 163, 184, 0.45)';
+                    const strokeColor = c.isCritical ? '#ef4444' : 'rgba(148, 163, 184, 0.65)';
                     const markerId = c.isCritical ? 'url(#arrow-gantt-crit)' : 'url(#arrow-gantt-norm)';
-                    const strokeWidth = c.isCritical ? 2.2 : 1.2;
+                    const strokeWidth = c.isCritical ? 2.5 : 1.5;
+
+                    const x1 = c.x1 * 10;
+                    const x2 = c.x2 * 10;
+                    const dx = Math.max(25, (x2 - x1) * 0.4);
 
                     return (
                       <path
                         key={c.id}
-                        d={`M ${c.x1}% ${c.y1} C ${(c.x1 + c.x2) / 2}% ${c.y1}, ${(c.x1 + c.x2) / 2}% ${c.y2}, ${c.x2}% ${c.y2}`}
+                        d={`M ${x1} ${c.y1} C ${x1 + dx} ${c.y1}, ${x2 - dx} ${c.y2}, ${x2} ${c.y2}`}
                         fill="none"
                         stroke={strokeColor}
                         strokeWidth={strokeWidth}
-                        strokeDasharray={c.isCritical ? 'none' : '3,3'}
+                        strokeDasharray={c.isCritical ? 'none' : '4,4'}
                         markerEnd={markerId}
-                        style={c.isCritical ? { filter: 'drop-shadow(0 0 4px rgba(239, 68, 68, 0.5))' } : {}}
+                        style={c.isCritical ? { filter: 'drop-shadow(0 0 5px rgba(239, 68, 68, 0.8))' } : {}}
                       />
                     );
                   })}
