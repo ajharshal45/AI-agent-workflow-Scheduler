@@ -22,6 +22,7 @@ export default function LiveAgentDispatcherView() {
   const [apiKey, setApiKey] = useState('');
   const [workers, setWorkers] = useState(2);
   const [workflowPath, setWorkflowPath] = useState('agent_harness/sample_workflows/deep_research_analysis.json');
+  const [competitor, setCompetitor] = useState('fifo'); // 'fifo', 'lpt', 'heft'
   const [mode, setMode] = useState('compare'); // 'single' or 'compare'
   const [isRunning, setIsRunning] = useState(false);
   const [isTerminalLaunching, setIsTerminalLaunching] = useState(false);
@@ -64,6 +65,7 @@ export default function LiveAgentDispatcherView() {
         api_key: apiKey.trim() || undefined,
         workers: parseInt(workers, 10) || 2,
         workflow: workflowPath,
+        competitor,
       };
 
       if (mode === 'compare') {
@@ -89,7 +91,7 @@ export default function LiveAgentDispatcherView() {
   const generatedCommand = [
     '.\\agent_harness_runner.exe',
     `--workflow ${workflowPath}`,
-    mode === 'compare' ? '--compare-common' : '',
+    mode === 'compare' ? `--compare ${competitor}` : '',
     `--provider ${provider}`,
     model.trim() && provider !== 'mock' ? `--model ${model.trim()}` : '',
     apiKey.trim() && (provider === 'gemini' || provider === 'openai') ? `--api-key "${apiKey.trim()}"` : '',
@@ -115,6 +117,7 @@ export default function LiveAgentDispatcherView() {
         workers: parseInt(workers, 10) || 2,
         workflow: workflowPath,
         compare: mode === 'compare',
+        competitor,
       });
     } catch (err) {
       setError(err.message || 'Failed to open external terminal.');
@@ -301,7 +304,7 @@ export default function LiveAgentDispatcherView() {
         </div>
 
         {/* Row 1: Workflow Pipeline & Worker Count */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 2fr) minmax(180px, 1fr)', gap: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: mode === 'compare' ? 'minmax(280px, 1.8fr) minmax(240px, 1.4fr) minmax(160px, 1fr)' : 'minmax(320px, 2fr) minmax(180px, 1fr)', gap: '1.25rem' }}>
           <div>
             <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.45rem' }}>
               <Layers size={14} style={{ display: 'inline', marginRight: '0.35rem', color: 'var(--primary)' }} />
@@ -317,11 +320,34 @@ export default function LiveAgentDispatcherView() {
               <option value="agent_harness/sample_workflows/deep_research_analysis.json">
                 Deep Document & Research Analysis (6 Agents: Ingest → Security + Financial + Architecture → Synthesis → CTO)
               </option>
+              <option value="agent_harness/sample_workflows/cross_domain_synthesis_trap.json">
+                Multi-Agent Synthesis Trap (6 Agents: Proven DAA 9s vs LPT 12s & HEFT 10s)
+              </option>
               <option value="agent_harness/sample_workflows/fullstack_ai_team.json">
                 Fullstack AI Engineering Team (5 Agents: Architect → Backend + Frontend → QA → Reviewer)
               </option>
             </select>
           </div>
+
+          {mode === 'compare' && (
+            <div>
+              <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: 'var(--amber)', marginBottom: '0.45rem' }}>
+                <Clock size={14} style={{ display: 'inline', marginRight: '0.35rem', color: 'var(--amber)' }} />
+                Baseline Competitor
+              </label>
+              <select
+                className="form-select"
+                value={competitor}
+                onChange={(e) => setCompetitor(e.target.value)}
+                disabled={isRunning}
+                style={{ width: '100%', height: '42px', fontSize: '0.875rem', borderColor: 'rgba(245, 158, 11, 0.4)' }}
+              >
+                <option value="fifo">LangGraph / AutoGen (FIFO Queue)</option>
+                <option value="lpt">Kubernetes / Ray (LPT Batch Heuristic)</option>
+                <option value="heft">Academic Standard (HEFT Critical Path)</option>
+              </select>
+            </div>
+          )}
 
           <div>
             <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '0.45rem' }}>
@@ -526,13 +552,13 @@ export default function LiveAgentDispatcherView() {
 
             <div className="card" style={{ background: 'rgba(16, 22, 34, 0.95)', border: '1px solid rgba(245, 158, 11, 0.4)' }}>
               <span style={{ fontSize: '0.75rem', color: 'var(--amber)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Common Naive Makespan
+                {comparisonData.competitor_name ? `${comparisonData.competitor_name} Makespan` : 'Competitor Baseline Makespan'}
               </span>
               <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--amber)', marginTop: '0.2rem' }}>
                 {comparisonData.common_actual_makespan_sec?.toFixed(2)}s
               </div>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                Planned: {comparisonData.common_planned_makespan_sec?.toFixed(1)}s (FIFO / SPT)
+                Planned: {comparisonData.common_planned_makespan_sec?.toFixed(1)}s ({comparisonData.competitor_id ? comparisonData.competitor_id.toUpperCase() : 'HEURISTIC'})
               </span>
             </div>
 
@@ -540,11 +566,11 @@ export default function LiveAgentDispatcherView() {
               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 Real Time Saved
               </span>
-              <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--cyan)', marginTop: '0.2rem' }}>
-                {comparisonData.time_saved_sec > 0 ? `-${comparisonData.time_saved_sec.toFixed(2)}s` : '0.00s'}
+              <div style={{ fontSize: '1.8rem', fontWeight: 800, color: comparisonData.time_saved_sec >= 0 ? 'var(--emerald)' : 'var(--amber)', marginTop: '0.2rem' }}>
+                {comparisonData.time_saved_sec >= 0 ? `${comparisonData.time_saved_sec.toFixed(2)}s` : `-${Math.abs(comparisonData.time_saved_sec).toFixed(2)}s`}
               </div>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                {comparisonData.latency_reduction_percent?.toFixed(1)}% latency reduction
+                {comparisonData.latency_reduction_percent >= 0 ? `${comparisonData.latency_reduction_percent.toFixed(1)}% latency reduction` : `${Math.abs(comparisonData.latency_reduction_percent).toFixed(1)}% latency penalty`}
               </span>
             </div>
 
@@ -556,7 +582,7 @@ export default function LiveAgentDispatcherView() {
                 {comparisonData.relative_speedup?.toFixed(2)}x
               </div>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                Faster than standard naive pipeline
+                Faster than {comparisonData.competitor_name ? comparisonData.competitor_name.split('(')[0] : 'baseline competitor'}
               </span>
             </div>
           </div>
@@ -578,11 +604,11 @@ export default function LiveAgentDispatcherView() {
 
           {/* DUAL GANTT TIMELINES */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '1.25rem' }}>
-            {/* Timeline 1: Common Naive Flow */}
+            {/* Timeline 1: Competitor Flow */}
             <div className="card">
               <div className="card-header">
                 <h3 className="card-title" style={{ color: 'var(--amber)' }}>
-                  <Clock size={16} style={{ color: 'var(--amber)' }} /> Baseline: Common Naive Flow (FIFO / Bottleneck Preemption)
+                  <Clock size={16} style={{ color: 'var(--amber)' }} /> Baseline: {comparisonData.competitor_name || 'Baseline Competitor Flow'}
                 </h3>
                 <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: 'var(--amber)', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
                   Makespan: {comparisonData.common_actual_makespan_sec?.toFixed(2)}s

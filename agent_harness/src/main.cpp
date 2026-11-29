@@ -4,6 +4,7 @@
 #include "greedy.hpp"
 #include "bnb.hpp"
 #include "json.hpp"
+#include "env_loader.hpp"
 
 #include <iostream>
 #include <iomanip>
@@ -23,11 +24,13 @@ void print_usage(const char* prog) {
               << "  --api-key <key>     API key for cloud provider (Gemini or OpenAI)\n"
               << "  --model <name>      Model name (e.g. gemini-1.5-flash, gpt-4o-mini, llama3, qwen2.5vl:7b)\n"
               << "  --output <file>     Output trace JSON file (default: agent_harness/execution_trace.json)\n"
-              << "  --compare-common    Benchmark Common Naive Flow vs DAA Optimized Schedule\n"
+              << "  --compare <name>    Benchmark Baseline vs DAA: 'fifo' (LangGraph), 'lpt' (Kubernetes/Ray), 'heft' (Academic)\n"
+              << "  --compare-common    Benchmark Default Baseline (LangGraph FIFO) vs DAA Schedule\n"
               << "  --help              Display this help message\n\n"
               << "Examples:\n"
               << "  " << prog << " --provider mock\n"
-              << "  " << prog << " --workflow agent_harness/sample_workflows/deep_research_analysis.json --compare-common\n"
+              << "  " << prog << " --workflow agent_harness/sample_workflows/deep_research_analysis.json --compare lpt\n"
+              << "  " << prog << " --workflow agent_harness/sample_workflows/deep_research_analysis.json --compare heft\n"
               << "  " << prog << " --provider ollama --model qwen2.5vl:7b\n";
 }
 
@@ -37,6 +40,7 @@ int main(int argc, char* argv[]) {
     std::string api_key = "";
     std::string model_name = "";
     std::string output_file = "agent_harness/execution_trace.json";
+    std::string competitor = "fifo";
     int workers_override = -1;
     bool compare_common = false;
 
@@ -54,11 +58,23 @@ int main(int argc, char* argv[]) {
             model_name = argv[++i];
         } else if (arg == "--output" && i + 1 < argc) {
             output_file = argv[++i];
+        } else if (arg == "--compare" && i + 1 < argc) {
+            compare_common = true;
+            competitor = argv[++i];
         } else if (arg == "--compare-common") {
             compare_common = true;
         } else if (arg == "--help" || arg == "-h") {
             print_usage(argv[0]);
             return 0;
+        }
+    }
+
+    // Load .env configuration if present
+    EnvLoader::load_env_file();
+    if (api_key.empty() && provider != "mock") {
+        api_key = EnvLoader::get_provider_key(provider);
+        if (!api_key.empty()) {
+            std::cout << "[EnvLoader] Loaded " << provider << " API key from .env configuration.\n";
         }
     }
 
@@ -122,8 +138,8 @@ int main(int argc, char* argv[]) {
 
     // 5. Execute live multi-agent pipeline
     if (compare_common) {
-        ScheduleResult common_schedule = AgentDispatcher::build_common_naive_schedule(workflow, workflow.number_of_workers);
-        ScheduleComparisonResult comp = dispatcher.execute_comparison(workflow, common_schedule, planned_schedule, task_specs);
+        ScheduleResult competitor_schedule = AgentDispatcher::build_competitor_schedule(workflow, workflow.number_of_workers, competitor);
+        ScheduleComparisonResult comp = dispatcher.execute_comparison(workflow, competitor_schedule, planned_schedule, task_specs, nullptr, competitor);
 
         std::string comp_file = "agent_harness/comparison_result.json";
         AgentDispatcher::export_comparison_to_json(comp, comp_file);

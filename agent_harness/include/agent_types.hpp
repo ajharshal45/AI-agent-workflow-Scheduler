@@ -50,14 +50,18 @@ struct LiveRunMetrics {
     std::vector<AgentExecutionResult> task_results;
 };
 
-// Comparison result between Common Naive Flow and DAA Optimized Schedule
+// Comparison result between Baseline Competitor Flow and DAA Optimized Schedule
 struct ScheduleComparisonResult {
     std::string workflow_id;
     std::string workflow_name;
     int worker_count = 2;
     std::string provider_name;
 
-    // Common Naive Schedule metrics (e.g. naive FIFO or serial without CPM prioritization)
+    // Baseline Competitor metadata ("fifo", "lpt", "heft")
+    std::string competitor_id = "fifo";
+    std::string competitor_name = "LangGraph / AutoGen (FIFO)";
+
+    // Competitor Schedule metrics (FIFO, LPT, or HEFT)
     double common_planned_makespan_sec = 0.0;
     double common_actual_makespan_sec = 0.0;
     double common_idle_time_sec = 0.0;

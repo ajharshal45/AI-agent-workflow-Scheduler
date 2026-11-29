@@ -282,8 +282,8 @@ AgentExecutionResult OllamaLlmClient::execute_task(
 
 CloudCurlLlmClient::CloudCurlLlmClient(CloudService service, std::string api_key, std::string model_name)
     : service_(service), api_key_(std::move(api_key)), model_name_(std::move(model_name)) {
-    if (model_name_.empty()) {
-        model_name_ = (service_ == CloudService::GEMINI) ? "gemini-1.5-flash" : "gpt-4o-mini";
+    if (model_name_.empty() || model_name_ == "gemini-1.5-flash") {
+        model_name_ = (service_ == CloudService::GEMINI) ? "gemini-2.5-flash-lite" : "gpt-4o-mini";
     }
 }
 

@@ -20,6 +20,7 @@
 #include "bnb.hpp"
 #include "random_dag.hpp"
 #include "json_reader.hpp"
+#include "env_loader.hpp"
 
 #include <iostream>
 #include <fstream>
@@ -232,6 +233,7 @@ ValidationResult validate_workflow_full(const Workflow& wf) {
 } // namespace
 
 void start_scheduler_server(const std::string& host, int port) {
+    EnvLoader::load_env_file();
     httplib::Server svr;
 
     // CORS & Preflight handling
@@ -861,6 +863,9 @@ void start_scheduler_server(const std::string& host, int port) {
             std::string provider = req_json.value("provider", "mock");
             std::string model = req_json.value("model", "");
             std::string api_key = req_json.value("api_key", "");
+            if (api_key.empty() && provider != "mock") {
+                api_key = EnvLoader::get_provider_key(provider);
+            }
             std::string workflow_file = req_json.value("workflow", "agent_harness/sample_workflows/fullstack_ai_team.json");
             int workers = req_json.value("workers", 2);
 
@@ -908,8 +913,12 @@ void start_scheduler_server(const std::string& host, int port) {
             std::string provider = req_json.value("provider", "mock");
             std::string model = req_json.value("model", "");
             std::string api_key = req_json.value("api_key", "");
+            if (api_key.empty() && provider != "mock") {
+                api_key = EnvLoader::get_provider_key(provider);
+            }
             std::string workflow_file = req_json.value("workflow", "agent_harness/sample_workflows/deep_research_analysis.json");
             int workers = req_json.value("workers", 2);
+            std::string competitor = req_json.value("competitor", "fifo");
 
             std::string runner_exe = "agent_harness_runner.exe";
             if (!fs::exists(runner_exe)) {
@@ -920,7 +929,7 @@ void start_scheduler_server(const std::string& host, int port) {
                 return;
             }
 
-            std::string cmd = runner_exe + " --workflow \"" + workflow_file + "\" --provider " + provider + " --workers " + std::to_string(workers) + " --compare-common";
+            std::string cmd = runner_exe + " --workflow \"" + workflow_file + "\" --provider " + provider + " --workers " + std::to_string(workers) + " --compare " + competitor;
             if (!model.empty()) {
                 cmd += " --model \"" + model + "\"";
             }
@@ -975,14 +984,18 @@ void start_scheduler_server(const std::string& host, int port) {
             std::string provider = req_json.value("provider", "mock");
             std::string model = req_json.value("model", "");
             std::string api_key = req_json.value("api_key", "");
+            if (api_key.empty() && provider != "mock") {
+                api_key = EnvLoader::get_provider_key(provider);
+            }
             std::string workflow_file = req_json.value("workflow", "agent_harness/sample_workflows/deep_research_analysis.json");
             int workers = req_json.value("workers", 2);
             bool compare = req_json.value("compare", true);
+            std::string competitor = req_json.value("competitor", "fifo");
 
             std::string runner_exe = ".\\agent_harness_runner.exe";
             std::string cmd = runner_exe + " --workflow \"" + workflow_file + "\" --provider " + provider + " --workers " + std::to_string(workers);
             if (compare) {
-                cmd += " --compare-common";
+                cmd += " --compare " + competitor;
             }
             if (!model.empty()) {
                 cmd += " --model \"" + model + "\"";

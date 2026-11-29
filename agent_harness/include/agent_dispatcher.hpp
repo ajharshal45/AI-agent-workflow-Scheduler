@@ -25,7 +25,16 @@ public:
         const Workflow& workflow,
         const ScheduleResult& planned_schedule,
         const std::unordered_map<std::string, AgentTaskSpec>& task_specs,
-        StreamCallback live_stream_cb = nullptr
+        StreamCallback live_stream_cb = nullptr,
+        std::unordered_map<std::string, AgentExecutionResult>* execution_cache = nullptr,
+        bool is_replay = false
+    );
+
+    // Generates a competitor baseline schedule (FIFO, LPT, or HEFT)
+    static ScheduleResult build_competitor_schedule(
+        const Workflow& workflow,
+        int num_workers,
+        const std::string& competitor_type = "fifo"
     );
 
     // Generates a naive / common-flow schedule (FIFO dispatching without critical-path awareness)
@@ -34,13 +43,14 @@ public:
         int num_workers
     );
 
-    // Executes both Common Naive Flow and DAA Optimized Schedule side-by-side and returns comparison
+    // Executes both Baseline Competitor Flow and DAA Optimized Schedule side-by-side and returns comparison
     ScheduleComparisonResult execute_comparison(
         const Workflow& workflow,
         const ScheduleResult& common_schedule,
         const ScheduleResult& optimized_schedule,
         const std::unordered_map<std::string, AgentTaskSpec>& task_specs,
-        StreamCallback live_stream_cb = nullptr
+        StreamCallback live_stream_cb = nullptr,
+        const std::string& competitor_type = "fifo"
     );
 
     // Exports the execution results and metrics to a structured JSON file

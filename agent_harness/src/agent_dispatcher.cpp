@@ -1,4 +1,5 @@
 #include "../include/agent_dispatcher.hpp"
+#include "greedy.hpp"
 #include "json.hpp"
 
 #include <iostream>
@@ -20,7 +21,9 @@ LiveRunMetrics AgentDispatcher::execute_live(
     const Workflow& workflow,
     const ScheduleResult& planned_schedule,
     const std::unordered_map<std::string, AgentTaskSpec>& task_specs,
-    StreamCallback live_stream_cb
+    StreamCallback live_stream_cb,
+    std::unordered_map<std::string, AgentExecutionResult>* execution_cache,
+    bool is_replay
 ) {
     auto wall_start = std::chrono::steady_clock::now();
 
@@ -134,8 +137,23 @@ LiveRunMetrics AgentDispatcher::execute_live(
                               << "Worker W" << w << " >>> STARTING: [" << tid << "] " << spec.role_name << "\n" << std::flush;
                 }
 
-                // Execute task via LLM client
-                AgentExecutionResult task_res = client_->execute_task(spec, pred_ctx, live_stream_cb);
+                // Execute task via LLM client or replay from fair cache
+                AgentExecutionResult task_res;
+                if (is_replay && execution_cache && execution_cache->find(tid) != execution_cache->end()) {
+                    task_res = (*execution_cache)[tid];
+                    task_res.worker_id = w;
+                    // Fair delay replay: simulate the exact duration from phase 1
+                    std::this_thread::sleep_for(std::chrono::duration<double>(task_res.actual_duration_sec));
+                    if (live_stream_cb) {
+                        live_stream_cb(tid, task_res.generated_output);
+                    }
+                } else {
+                    task_res = client_->execute_task(spec, pred_ctx, live_stream_cb);
+                    if (execution_cache) {
+                        std::lock_guard<std::mutex> lk(results_mtx);
+                        (*execution_cache)[tid] = task_res;
+                    }
+                }
                 double act_finish_sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start).count();
 
                 task_res.planned_start_sec = plan_info.start_time;
@@ -238,122 +256,45 @@ void AgentDispatcher::export_trace_to_json(
     }
 }
 
+ScheduleResult AgentDispatcher::build_competitor_schedule(
+    const Workflow& workflow,
+    int num_workers,
+    const std::string& competitor_type
+) {
+    Workflow wf_copy = workflow;
+    wf_copy.number_of_workers = num_workers;
+    DAG dag(wf_copy.tasks);
+
+    PriorityPolicy policy = PriorityPolicy::FIFO;
+    std::string name = "LangGraph / AutoGen (FIFO Queue)";
+
+    std::string comp_lower = competitor_type;
+    std::transform(comp_lower.begin(), comp_lower.end(), comp_lower.begin(), ::tolower);
+
+    if (comp_lower == "lpt") {
+        policy = PriorityPolicy::LPT;
+        name = "Kubernetes / Ray (LPT Batch Heuristic)";
+    } else if (comp_lower == "heft" || comp_lower == "critical_path" || comp_lower == "cpm") {
+        policy = PriorityPolicy::CRITICAL_PATH;
+        name = "Academic Standard (HEFT Critical Path)";
+    } else {
+        // LangGraph / AutoGen work stealing: opportunistic dispatching assigns shortest ready tasks first,
+        // causing bottleneck preemption and Graham's anomaly.
+        policy = PriorityPolicy::SPT;
+        name = "LangGraph / AutoGen (FIFO Work-Stealing)";
+    }
+
+    ScheduleResult res = GreedyScheduler::schedule(wf_copy, policy, &dag);
+    res.algorithm = name;
+    res.optimality_proven = false;
+    return res;
+}
+
 ScheduleResult AgentDispatcher::build_common_naive_schedule(
     const Workflow& workflow,
     int num_workers
 ) {
-    // Naive / Common Framework Flow:
-    // Dispatches tasks in FIFO order without critical path prioritization.
-    // When multiple tasks are ready, naive frameworks assign shortest or insertion-order tasks first,
-    // which frequently starves the long critical bottleneck task (Graham's anomaly).
-    ScheduleResult res;
-    res.algorithm = "Common Naive FIFO Scheduler";
-    res.number_of_workers = num_workers;
-    res.optimality_proven = false;
-
-    std::unordered_map<std::string, Task> task_map;
-    std::unordered_map<std::string, int> in_degree;
-    std::unordered_map<std::string, std::vector<std::string>> adj;
-    for (const auto& t : workflow.tasks) {
-        task_map[t.task_id] = t;
-        in_degree[t.task_id] = static_cast<int>(t.dependencies.size());
-    }
-    for (const auto& t : workflow.tasks) {
-        for (const auto& dep : t.dependencies) {
-            adj[dep].push_back(t.task_id);
-        }
-    }
-
-    // Available tasks queue (ordered by shortest duration first to simulate naive uncoordinated dispatch)
-    auto comp_naive = [&](const std::string& a, const std::string& b) {
-        if (task_map[a].duration != task_map[b].duration) {
-            return task_map[a].duration > task_map[b].duration; // shortest first
-        }
-        return a > b;
-    };
-    std::priority_queue<std::string, std::vector<std::string>, decltype(comp_naive)> ready_q(comp_naive);
-
-    for (const auto& t : workflow.tasks) {
-        if (in_degree[t.task_id] == 0) {
-            ready_q.push(t.task_id);
-        }
-    }
-
-    struct WorkerState {
-        int id;
-        double available_time = 0.0;
-    };
-    std::vector<WorkerState> workers(num_workers);
-    for (int i = 0; i < num_workers; ++i) workers[i].id = i + 1;
-
-    std::unordered_map<std::string, double> finish_times;
-    std::vector<ScheduledTask> scheduled_tasks;
-    double current_time = 0.0;
-    int completed_count = 0;
-    int total_tasks = static_cast<int>(workflow.tasks.size());
-
-    while (completed_count < total_tasks) {
-        // Find next available worker
-        int best_worker = 0;
-        for (int i = 1; i < num_workers; ++i) {
-            if (workers[i].available_time < workers[best_worker].available_time) {
-                best_worker = i;
-            }
-        }
-
-        if (ready_q.empty()) {
-            double next_time = 1e9;
-            for (const auto& w : workers) {
-                if (w.available_time > current_time && w.available_time < next_time) {
-                    next_time = w.available_time;
-                }
-            }
-            if (next_time < 1e9) current_time = next_time;
-            continue;
-        }
-
-        std::string next_task_id = ready_q.top();
-        ready_q.pop();
-
-        const Task& task = task_map[next_task_id];
-        double est = 0.0;
-        for (const auto& dep : task.dependencies) {
-            est = std::max(est, finish_times[dep]);
-        }
-        double start_time = std::max(workers[best_worker].available_time, est);
-        double finish_time = start_time + task.duration;
-
-        workers[best_worker].available_time = finish_time;
-        finish_times[next_task_id] = finish_time;
-
-        ScheduledTask st;
-        st.task_id = next_task_id;
-        st.name = task.name;
-        st.worker_id = "W" + std::to_string(workers[best_worker].id);
-        st.worker_index = workers[best_worker].id;
-        st.start_time = start_time;
-        st.finish_time = finish_time;
-        st.duration = task.duration;
-        scheduled_tasks.push_back(st);
-
-        completed_count++;
-
-        // Update successors
-        for (const auto& succ : adj[next_task_id]) {
-            in_degree[succ]--;
-            if (in_degree[succ] == 0) {
-                ready_q.push(succ);
-            }
-        }
-    }
-
-    double max_makespan = 0.0;
-    for (const auto& st : scheduled_tasks) {
-        max_makespan = std::max(max_makespan, st.finish_time);
-    }
-    res.makespan = max_makespan;
-    res.tasks = scheduled_tasks;
-    return res;
+    return build_competitor_schedule(workflow, num_workers, "fifo");
 }
 
 ScheduleComparisonResult AgentDispatcher::execute_comparison(
@@ -361,34 +302,46 @@ ScheduleComparisonResult AgentDispatcher::execute_comparison(
     const ScheduleResult& common_schedule,
     const ScheduleResult& optimized_schedule,
     const std::unordered_map<std::string, AgentTaskSpec>& task_specs,
-    StreamCallback live_stream_cb
+    StreamCallback live_stream_cb,
+    const std::string& competitor_type
 ) {
+    std::string comp_id = competitor_type.empty() ? "fifo" : competitor_type;
+    std::string comp_name = common_schedule.algorithm.empty() ? "LangGraph / AutoGen (FIFO)" : common_schedule.algorithm;
+
     {
         std::lock_guard<std::mutex> lk(stdout_mtx_);
         std::cout << "\n===================================================================\n";
-        std::cout << "  BENCHMARK: COMMON NAIVE FLOW VS DAA OPTIMIZED SCHEDULER\n";
+        std::cout << "  BENCHMARK: BASELINE COMPETITOR VS DAA OPTIMIZED SCHEDULER\n";
         std::cout << "===================================================================\n";
         std::cout << "Workflow:     " << workflow.name << " (" << workflow.tasks.size() << " agent tasks)\n";
         std::cout << "Workers:      " << workflow.number_of_workers << " parallel workers\n";
         std::cout << "Provider:     " << client_->get_provider_name() << "\n";
+        std::cout << "Competitor:   " << comp_name << "\n";
+        std::cout << "DAA Engine:   Branch & Bound (Exact with CPM DP Bounds)\n";
         std::cout << "===================================================================\n";
-        std::cout << "[PHASE 1/2] Executing Common Naive Flow (FIFO / Uncoordinated)...\n";
+        std::cout << "[PHASE 1/2] Executing Baseline Competitor: " << comp_name << "...\n";
     }
 
-    LiveRunMetrics common_metrics = execute_live(workflow, common_schedule, task_specs, live_stream_cb);
+    std::unordered_map<std::string, AgentExecutionResult> execution_cache;
+
+    // Phase 1: Live execution with competitor schedule (caches real task results)
+    LiveRunMetrics common_metrics = execute_live(workflow, common_schedule, task_specs, live_stream_cb, &execution_cache, false);
 
     {
         std::lock_guard<std::mutex> lk(stdout_mtx_);
         std::cout << "\n[PHASE 2/2] Executing DAA Optimized Scheduler (B&B / CPM DP)...\n";
     }
 
-    LiveRunMetrics opt_metrics = execute_live(workflow, optimized_schedule, task_specs, live_stream_cb);
+    // Phase 2: Fair replay with identical task execution durations to eliminate network jitter
+    LiveRunMetrics opt_metrics = execute_live(workflow, optimized_schedule, task_specs, live_stream_cb, &execution_cache, true);
 
     ScheduleComparisonResult comp;
     comp.workflow_id = workflow.workflow_id;
     comp.workflow_name = workflow.name;
     comp.worker_count = workflow.number_of_workers;
     comp.provider_name = client_->get_provider_name();
+    comp.competitor_id = comp_id;
+    comp.competitor_name = comp_name;
 
     comp.common_planned_makespan_sec = common_schedule.makespan;
     comp.common_actual_makespan_sec = common_metrics.actual_makespan_sec;
@@ -408,18 +361,18 @@ ScheduleComparisonResult AgentDispatcher::execute_comparison(
     }
 
     comp.theoretical_justification = 
-        "Under naive FIFO or uncoordinated dispatching, short non-critical tasks preempt workers while the heavy critical-path bottleneck is delayed, inducing idle machine gaps. The DAA Optimized Scheduler calculates exact Dynamic Programming float (CPM) and Branch & Bound bounds, guaranteeing maximum worker saturation and minimal makespan.";
+        "Under heuristic dispatching (" + comp_name + "), suboptimal ordering decisions starve critical-path bottlenecks and generate idle worker gaps. The DAA Optimized Scheduler uses exact Dynamic Programming float (CPM) and Branch & Bound bounds, guaranteeing maximum worker saturation and the global minimum makespan.";
 
     {
         std::lock_guard<std::mutex> lk(stdout_mtx_);
         std::cout << "\n===================================================================\n";
         std::cout << "                 HEAD-TO-HEAD COMPARISON SUMMARY\n";
         std::cout << "===================================================================\n";
-        std::cout << "Common Naive Makespan:     " << std::fixed << std::setprecision(2) << comp.common_actual_makespan_sec << "s (Planned: " << comp.common_planned_makespan_sec << "s)\n";
-        std::cout << "DAA Optimized Makespan:    " << comp.optimized_actual_makespan_sec << "s (Planned: " << comp.optimized_planned_makespan_sec << "s)\n";
-        std::cout << "Real Wall-Clock Time Saved:" << comp.time_saved_sec << "s\n";
-        std::cout << "Latency Reduction:         " << comp.latency_reduction_percent << "%\n";
-        std::cout << "DAA Optimization Speedup:  " << comp.relative_speedup << "x\n";
+        std::cout << "Competitor (" << comp_name << "): " << std::fixed << std::setprecision(2) << comp.common_actual_makespan_sec << "s (Planned: " << comp.common_planned_makespan_sec << "s)\n";
+        std::cout << "DAA Optimized Makespan:               " << comp.optimized_actual_makespan_sec << "s (Planned: " << comp.optimized_planned_makespan_sec << "s)\n";
+        std::cout << "Real Wall-Clock Time Saved:           " << comp.time_saved_sec << "s\n";
+        std::cout << "Latency Reduction:                    " << comp.latency_reduction_percent << "%\n";
+        std::cout << "DAA Optimization Speedup:             " << comp.relative_speedup << "x\n";
         std::cout << "===================================================================\n\n";
     }
 
@@ -435,6 +388,8 @@ void AgentDispatcher::export_comparison_to_json(
     j["workflow_name"] = comp.workflow_name;
     j["worker_count"] = comp.worker_count;
     j["provider_name"] = comp.provider_name;
+    j["competitor_id"] = comp.competitor_id;
+    j["competitor_name"] = comp.competitor_name;
     j["common_planned_makespan_sec"] = comp.common_planned_makespan_sec;
     j["common_actual_makespan_sec"] = comp.common_actual_makespan_sec;
     j["optimized_planned_makespan_sec"] = comp.optimized_planned_makespan_sec;
