@@ -9,11 +9,13 @@ import {
   FlaskConical,
   BookOpen,
   Bot,
+  Radio,
 } from 'lucide-react';
 
 export default function Navbar({ activeTab, setActiveTab, isBackendOnline, currentWorkflow }) {
   const tabs = [
     { id: 'dashboard', label: 'Dashboard', icon: Activity },
+    { id: 'live', label: 'ReAct Agents', icon: Radio },
     { id: 'builder', label: 'Workflow Builder', icon: Layers },
     { id: 'dag', label: 'DAG Explorer', icon: GitFork },
     { id: 'critical-path', label: 'Critical Path', icon: Clock },

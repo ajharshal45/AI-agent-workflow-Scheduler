@@ -9,6 +9,7 @@ import ComparisonView from './components/ComparisonView';
 import BenchmarkView from './components/BenchmarkView';
 import AboutAlgorithmsView from './components/AboutAlgorithmsView';
 import LiveAgentDispatcherView from './components/LiveAgentDispatcherView';
+import LiveSimulationView from './components/LiveSimulationView';
 import { api } from './api';
 
 const DEFAULT_WORKFLOW = {
@@ -159,26 +160,30 @@ export default function App() {
     }
   };
 
-  // Handler: Run Gantt Schedule
-  const handleRunSchedule = async (algorithm, policy, scheme = 'parallel') => {
+  // Handler: Run Gantt / Live Schedule
+  const handleRunSchedule = async (algorithm, policy, scheme = 'parallel', overrideWorkflow = null) => {
+    const targetWf = overrideWorkflow || workflow;
     setLoading(true);
     setGlobalError(null);
     try {
+      let res = null;
       if (algorithm === 'greedy') {
-        const res = await api.scheduleGreedy(workflow, policy, scheme);
+        res = await api.scheduleGreedy(targetWf, policy, scheme);
         setActiveSchedule(res);
         setGreedySchedule(res);
       } else if (algorithm === 'branch_and_bound') {
-        const res = await api.scheduleBranchAndBound(workflow);
+        res = await api.scheduleBranchAndBound(targetWf);
         setActiveSchedule(res);
         setExactSchedule(res);
       } else if (algorithm === 'backtrack') {
-        const res = await api.scheduleBacktrack(workflow);
+        res = await api.scheduleBacktrack(targetWf);
         setActiveSchedule(res);
         setExactSchedule(res);
       }
+      return res;
     } catch (err) {
       setGlobalError(err.message);
+      return null;
     } finally {
       setLoading(false);
     }
@@ -247,6 +252,21 @@ export default function App() {
             onRunGreedy={() => handleRunGreedy('CRITICAL_PATH')}
             onRunExact={handleRunExact}
             onRunCompare={handleRunCompare}
+            loading={loading}
+          />
+        )}
+
+        {activeTab === 'live' && (
+          <LiveSimulationView
+            workflow={workflow}
+            setWorkflow={async (next) => {
+              setWorkflow(next);
+              await refreshWorkflowAlgorithms(next);
+            }}
+            activeSchedule={activeSchedule}
+            onRunSchedule={handleRunSchedule}
+            onLoadSample={handleLoadSample}
+            sampleList={sampleList}
             loading={loading}
           />
         )}
