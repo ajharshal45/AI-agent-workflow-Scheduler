@@ -14,7 +14,9 @@ SRCS_CORE = src/dag.cpp \
             src/json_reader.cpp \
             src/random_dag.cpp \
             src/benchmark.cpp \
-            src/visuals.cpp
+            src/visuals.cpp \
+            src/token_tracker.cpp \
+            src/cost_optimizer.cpp
 
 MAIN_SRC = src/main.cpp
 TEST_SRC = tests/test_main.cpp

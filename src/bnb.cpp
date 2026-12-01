@@ -92,7 +92,27 @@ ScheduleResult BranchAndBoundScheduler::schedule(
         result.llm_lower_bound = 0.0;
     }
 
-    result.lower_bound = std::max({result.precedence_lower_bound, result.workload_lower_bound, result.llm_lower_bound});
+    // Token sliding-window lower bound at root (LB_token)
+    if (workflow.m_tpm.has_value() && workflow.m_tpm.value() > 0) {
+        uint64_t total_tokens = 0;
+        double min_duration = 1e18;
+        for (const auto& t : workflow.tasks) {
+            total_tokens += t.estimated_tokens;
+            if (t.duration < min_duration) min_duration = t.duration;
+        }
+        if (tasks_count == 0) min_duration = 0.0;
+        if (total_tokens > 0) {
+            double num_windows = std::ceil(static_cast<double>(total_tokens) / workflow.m_tpm.value());
+            double window_bound = (num_windows > 1.0) ? (num_windows - 1.0) * workflow.window_duration_sec : 0.0;
+            result.token_lower_bound = window_bound + (min_duration < 1e17 ? min_duration : 0.0);
+        } else {
+            result.token_lower_bound = 0.0;
+        }
+    } else {
+        result.token_lower_bound = 0.0;
+    }
+
+    result.lower_bound = std::max({result.precedence_lower_bound, result.workload_lower_bound, result.llm_lower_bound, result.token_lower_bound});
 
     std::unordered_map<std::string, double> bottom_levels;
     if (cp_res.valid) {
@@ -239,7 +259,28 @@ ScheduleResult BranchAndBoundScheduler::schedule(
             lb_llm = current_time + (running_llm_remaining + unstarted_llm_work) / workflow.k_llm_slots.value();
         }
 
-        return std::max({lb_prec, lb_work, lb_llm, max_running});
+        // D. Token sliding-window bound (LB_token)
+        double lb_token = 0.0;
+        if (workflow.m_tpm.has_value() && workflow.m_tpm.value() > 0) {
+            uint64_t unstarted_tokens = 0;
+            double min_unstarted_dur = 1e18;
+            for (const auto& node : dag.get_nodes()) {
+                if (scheduled_ids.find(node) == scheduled_ids.end()) {
+                    const auto& t = dag.get_task(node);
+                    unstarted_tokens += t.estimated_tokens;
+                    if (t.duration < min_unstarted_dur) {
+                        min_unstarted_dur = t.duration;
+                    }
+                }
+            }
+            if (unstarted_tokens > 0) {
+                double num_windows = std::ceil(static_cast<double>(unstarted_tokens) / workflow.m_tpm.value());
+                double window_bound = (num_windows > 1.0) ? (num_windows - 1.0) * workflow.window_duration_sec : 0.0;
+                lb_token = current_time + window_bound + (min_unstarted_dur < 1e17 ? min_unstarted_dur : 0.0);
+            }
+        }
+
+        return std::max({lb_prec, lb_work, lb_llm, lb_token, max_running});
     };
 
     // Recursive search

@@ -21,7 +21,9 @@ $core = @(
     "src/json_reader.cpp",
     "src/random_dag.cpp",
     "src/benchmark.cpp",
-    "src/visuals.cpp"
+    "src/visuals.cpp",
+    "src/token_tracker.cpp",
+    "src/cost_optimizer.cpp"
 )
 
 Write-Host "=================================================" -ForegroundColor Cyan

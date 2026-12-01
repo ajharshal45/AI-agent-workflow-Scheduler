@@ -1,0 +1,62 @@
+{
+  "workflow_id": "deep_research_analysis_01",
+  "name": "Deep Document & Research Analysis Team",
+  "number_of_workers": 2,
+  "tasks": [
+    {
+      "task_id": "T1_IngestDoc",
+      "name": "Document Parsing & Section Ingestion",
+      "duration": 2.0,
+      "dependencies": [],
+      "task_type": "research",
+      "role_name": "Document Parsing & Ingestion Agent",
+      "prompt_template": "Read the enterprise technical whitepaper. Extract key sections: System Architecture, Threat Model, Financial Cost Model, and Operational KPIs."
+    },
+    {
+      "task_id": "T2_SecurityDeepAnalysis",
+      "name": "Deep Security & Threat Vulnerability Analysis",
+      "duration": 5.0,
+      "dependencies": ["T1_IngestDoc"],
+      "task_type": "analysis",
+      "role_name": "Senior Cybersecurity Threat Analyst",
+      "prompt_template": "Perform a rigorous vulnerability assessment of the ingested whitepaper. Identify threat vectors, credential leakage risks, and cryptographic recommendations."
+    },
+    {
+      "task_id": "T3_FinancialRiskAnalysis",
+      "name": "Quantitative Financial & Cloud Cost Model",
+      "duration": 4.0,
+      "dependencies": ["T1_IngestDoc"],
+      "task_type": "analysis",
+      "role_name": "Cloud Financial Operations (FinOps) Analyst",
+      "prompt_template": "Model the multi-year cloud computing infrastructure costs, LLM token budget expenditures, and ROI payback curves from the ingested document."
+    },
+    {
+      "task_id": "T4_ArchitectureReview",
+      "name": "High-Level Architecture & Flow Review",
+      "duration": 2.0,
+      "dependencies": ["T1_IngestDoc"],
+      "task_type": "review",
+      "role_name": "Principal Enterprise Architect",
+      "prompt_template": "Review system modularity, latency trade-offs, and microservice decoupling constraints based on the ingested document."
+    },
+    {
+      "task_id": "T5_CrossSynthesis",
+      "name": "Cross-Domain Synthesis & Reconciliation",
+      "duration": 3.0,
+      "dependencies": ["T2_SecurityDeepAnalysis", "T3_FinancialRiskAnalysis", "T4_ArchitectureReview"],
+      "task_type": "analysis",
+      "role_name": "Cross-Domain Technical Synthesizer",
+      "prompt_template": "Reconcile conflicting requirements between security hardenings, cloud budget limits, and architectural throughput. Deliver a unified tradeoff matrix."
+    },
+    {
+      "task_id": "T6_ExecutiveSummary",
+      "name": "Executive C-Suite Briefing & Strategic Sign-off",
+      "duration": 2.0,
+      "dependencies": ["T5_CrossSynthesis"],
+      "task_type": "document",
+      "role_name": "Chief Technology Officer (CTO) Agent",
+      "prompt_template": "Synthesize the final strategic decision briefing for the Board of Directors with go/no-go recommendation and risk mitigation milestones."
+    }
+  ]
+}
+

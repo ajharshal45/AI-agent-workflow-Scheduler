@@ -1,18 +1,40 @@
 import React, { useState, useMemo } from 'react';
-import { GitFork, Info, Clock, AlertCircle } from 'lucide-react';
+import { GitFork, Info, FolderOpen, GitCommit } from 'lucide-react';
 
-export default function DagExplorerView({ workflow, criticalPath, topologicalOrder }) {
+export default function DagExplorerView({
+  workflow,
+  criticalPath,
+  topologicalOrder,
+  sampleList = [],
+  onLoadSample,
+  loading = false,
+}) {
   const [selectedTaskId, setSelectedTaskId] = useState(null);
 
-  const tasks = workflow?.tasks || [];
+  const tasks = useMemo(() => workflow?.tasks || [], [workflow]);
+  const metricsMap = useMemo(() => criticalPath?.task_metrics || {}, [criticalPath]);
   const criticalSet = useMemo(() => new Set(criticalPath?.critical_tasks || []), [criticalPath]);
-  const metricsMap = criticalPath?.task_metrics || {};
+
+  // Derive active selected task during render to avoid cascading renders
+  const effectiveSelectedTaskId = selectedTaskId && tasks.some((t) => t.task_id === selectedTaskId)
+    ? selectedTaskId
+    : null;
+
+  // Derive Kahn's topological ordering
+  const effectiveTopoOrder = useMemo(() => {
+    if (topologicalOrder && Array.isArray(topologicalOrder) && topologicalOrder.length > 0) {
+      return topologicalOrder;
+    }
+    if (criticalPath?.topological_order && Array.isArray(criticalPath.topological_order)) {
+      return criticalPath.topological_order;
+    }
+    return tasks.map((t) => t.task_id);
+  }, [topologicalOrder, criticalPath, tasks]);
 
   // Compute topological layers (ranks) for clean left-to-right DAG layout
   const { nodePositions, edgeList, layersCount, maxLayerSize } = useMemo(() => {
     if (!tasks.length) return { nodePositions: {}, edgeList: [], layersCount: 0, maxLayerSize: 0 };
 
-    const taskMap = new Map(tasks.map((t) => [t.task_id, t]));
     const ranks = {};
 
     // Topological order or iterative rank calculation
@@ -99,8 +121,8 @@ export default function DagExplorerView({ workflow, criticalPath, topologicalOrd
     };
   }, [tasks, criticalSet, metricsMap]);
 
-  const selectedTask = selectedTaskId ? tasks.find((t) => t.task_id === selectedTaskId) : null;
-  const selectedMetrics = selectedTaskId ? metricsMap[selectedTaskId] : null;
+  const selectedTask = effectiveSelectedTaskId ? tasks.find((t) => t.task_id === effectiveSelectedTaskId) : null;
+  const selectedMetrics = effectiveSelectedTaskId ? metricsMap[effectiveSelectedTaskId] : null;
 
   const svgWidth = Math.max(900, 180 + layersCount * 250);
   const svgHeight = Math.max(520, 140 + maxLayerSize * 110);
@@ -108,7 +130,7 @@ export default function DagExplorerView({ workflow, criticalPath, topologicalOrd
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       <div className="card">
-        <div className="card-header">
+        <div className="card-header" style={{ flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <GitFork size={18} style={{ color: 'var(--primary)' }} /> Interactive DAG Graph Explorer
@@ -118,15 +140,76 @@ export default function DagExplorerView({ workflow, criticalPath, topologicalOrd
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', fontSize: '0.75rem' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <span style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(239,68,68,0.8)' }} /> Critical Task
-            </span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--primary)' }} /> Non-Critical
-            </span>
+          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            {/* Workflow Preset Switcher */}
+            {sampleList.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.04)', padding: '0.3rem 0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
+                <FolderOpen size={15} style={{ color: 'var(--cyan)' }} />
+                <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Preset:</label>
+                <select
+                  className="form-select"
+                  style={{ fontSize: '0.8rem', padding: '0.2rem 0.5rem', minWidth: '170px' }}
+                  value={workflow?.filename || workflow?.workflow_id || ''}
+                  onChange={(e) => {
+                    if (onLoadSample && e.target.value) {
+                      onLoadSample(e.target.value);
+                    }
+                  }}
+                  disabled={loading}
+                >
+                  {sampleList.map((s) => (
+                    <option key={s.filename} value={s.filename}>
+                      {s.name} ({s.task_count} tasks)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', fontSize: '0.75rem' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span style={{ width: 10, height: 10, borderRadius: 2, background: 'rgba(239,68,68,0.8)' }} /> Critical Task
+              </span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--primary)' }} /> Non-Critical
+              </span>
+            </div>
           </div>
         </div>
+
+        {/* Kahn's Topological Order Sequence Bar */}
+        {effectiveTopoOrder.length > 0 && (
+          <div style={{ padding: '0.65rem 1.25rem', background: 'rgba(59, 130, 246, 0.04)', borderTop: '1px solid var(--border-subtle)', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.8rem' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700, color: 'var(--primary)' }}>
+              <GitCommit size={14} /> Kahn's Topological Order:
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+              {effectiveTopoOrder.map((tid, idx) => (
+                <React.Fragment key={tid}>
+                  <button
+                    onClick={() => setSelectedTaskId(tid)}
+                    style={{
+                      background: selectedTaskId === tid ? 'var(--primary)' : criticalSet.has(tid) ? 'rgba(239,68,68,0.18)' : 'rgba(255,255,255,0.06)',
+                      border: selectedTaskId === tid ? '1px solid var(--primary)' : criticalSet.has(tid) ? '1px solid rgba(239,68,68,0.4)' : '1px solid var(--border-subtle)',
+                      color: selectedTaskId === tid ? '#fff' : criticalSet.has(tid) ? '#fca5a5' : 'var(--text-secondary)',
+                      borderRadius: 4,
+                      padding: '0.15rem 0.45rem',
+                      fontSize: '0.75rem',
+                      fontFamily: 'var(--font-mono)',
+                      cursor: 'pointer',
+                    }}
+                    title={`Click to inspect task ${tid}`}
+                  >
+                    {tid}
+                  </button>
+                  {idx < effectiveTopoOrder.length - 1 && (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>&rarr;</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* SVG Graph Canvas */}
         <div style={{ overflowX: 'auto', background: 'var(--bg-canvas)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
@@ -174,7 +257,7 @@ export default function DagExplorerView({ workflow, criticalPath, topologicalOrd
             {/* Render Nodes */}
             {Object.entries(nodePositions).map(([tid, pos]) => {
               const isCrit = criticalSet.has(tid);
-              const isSelected = selectedTaskId === tid;
+              const isSelected = effectiveSelectedTaskId === tid;
               const t = pos.task;
 
               return (

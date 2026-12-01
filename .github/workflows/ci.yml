@@ -25,12 +25,14 @@ jobs:
             src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
             src/critical_path.cpp src/greedy.cpp src/serial_sgs.cpp src/backtrack.cpp src/bnb.cpp \
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
+            src/token_tracker.cpp src/cost_optimizer.cpp \
             src/main.cpp
 
           g++ -std=c++17 -O2 -Wall -Wextra -Iinclude -o test_runner \
             src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
             src/critical_path.cpp src/greedy.cpp src/serial_sgs.cpp src/backtrack.cpp src/bnb.cpp \
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
+            src/token_tracker.cpp src/cost_optimizer.cpp \
             tests/test_main.cpp
 
       - name: Run Test Suite
@@ -91,6 +93,7 @@ jobs:
             src/dag.cpp src/validator.cpp src/cycle_detect.cpp src/topo_sort.cpp \
             src/critical_path.cpp src/greedy.cpp src/serial_sgs.cpp src/backtrack.cpp src/bnb.cpp \
             src/json_reader.cpp src/random_dag.cpp src/benchmark.cpp src/visuals.cpp \
+            src/token_tracker.cpp src/cost_optimizer.cpp \
             src/server.cpp -lws2_32 -lmswsock -lcrypt32
           ls -la scheduler_server.exe
 

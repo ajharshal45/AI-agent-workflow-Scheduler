@@ -1,0 +1,62 @@
+{
+  "workflow_id": "fullstack_ai_team_01",
+  "name": "Autonomous Multi-Agent Fullstack Engineering Team",
+  "number_of_workers": 2,
+  "tasks": [
+    {
+      "task_id": "T1_Architect",
+      "name": "System Architect Agent",
+      "duration": 3.0,
+      "dependencies": [],
+      "priority": 10,
+      "task_type": "architecture",
+      "uses_llm": true,
+      "agent_persona": "You are a Principal Software Architect specializing in distributed systems, clean architecture, and asynchronous event loops.",
+      "task_prompt": "Design the technical architecture and JSON communication envelope for an Autonomous Task Scheduler."
+    },
+    {
+      "task_id": "T2_Backend",
+      "name": "Backend Engineer Agent",
+      "duration": 4.0,
+      "dependencies": ["T1_Architect"],
+      "priority": 8,
+      "task_type": "backend",
+      "uses_llm": true,
+      "agent_persona": "You are a Senior C++ Systems Engineer specializing in thread-safe data structures, worker pools, and low-latency concurrency.",
+      "task_prompt": "Write a thread-safe Task Queue and Worker synchronization dispatcher in modern C++17 based on the architect's blueprint."
+    },
+    {
+      "task_id": "T3_Frontend",
+      "name": "Frontend Engineer Agent",
+      "duration": 4.0,
+      "dependencies": ["T1_Architect"],
+      "priority": 7,
+      "task_type": "frontend",
+      "uses_llm": true,
+      "agent_persona": "You are a Lead React / UI Engineer expert in real-time visual dashboards, Gantt charts, and responsive CSS styling.",
+      "task_prompt": "Develop the React Gantt timeline view and real-time execution animation component matching the architect's design."
+    },
+    {
+      "task_id": "T4_QAEngineer",
+      "name": "QA & Test Engineer Agent",
+      "duration": 3.0,
+      "dependencies": ["T2_Backend", "T3_Frontend"],
+      "priority": 5,
+      "task_type": "testing",
+      "uses_llm": true,
+      "agent_persona": "You are a Senior QA Automation Architect specializing in mathematical invariant verification, stress testing, and boundary validation.",
+      "task_prompt": "Construct integration verification assertions testing precedence constraints and zero-worker overlap for the backend and frontend components."
+    },
+    {
+      "task_id": "T5_StaffReviewer",
+      "name": "Staff Code Reviewer Agent",
+      "duration": 2.0,
+      "dependencies": ["T4_QAEngineer"],
+      "priority": 9,
+      "task_type": "review",
+      "uses_llm": true,
+      "agent_persona": "You are a Staff Technical Fellow conducting final production gate reviews, performance audits, and security compliance verification.",
+      "task_prompt": "Perform final production readiness audit, asymptotic complexity validation, and release sign-off."
+    }
+  ]
+}

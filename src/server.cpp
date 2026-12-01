@@ -20,6 +20,7 @@
 #include "bnb.hpp"
 #include "random_dag.hpp"
 #include "json_reader.hpp"
+#include "env_loader.hpp"
 
 #include <iostream>
 #include <fstream>
@@ -232,6 +233,7 @@ ValidationResult validate_workflow_full(const Workflow& wf) {
 } // namespace
 
 void start_scheduler_server(const std::string& host, int port) {
+    EnvLoader::load_env_file();
     httplib::Server svr;
 
     // CORS & Preflight handling
@@ -831,6 +833,187 @@ void start_scheduler_server(const std::string& host, int port) {
             res.set_content(data.dump(), "application/json");
         } catch (const std::exception& e) {
             send_error(res, 400, "Error parsing sample workflow: " + std::string(e.what()));
+        }
+    });
+
+    // 13. Get Latest Agent Harness Trace
+    svr.Get("/harness/latest-trace", [](const httplib::Request&, httplib::Response& res) {
+        try {
+            fs::path trace_path = "agent_harness/execution_trace.json";
+            if (!fs::exists(trace_path)) {
+                send_error(res, 404, "No execution trace found. Run the agent harness first.");
+                return;
+            }
+            std::ifstream f(trace_path);
+            if (!f.is_open()) {
+                send_error(res, 500, "Could not open trace file.");
+                return;
+            }
+            json data = json::parse(f);
+            res.set_content(data.dump(), "application/json");
+        } catch (const std::exception& e) {
+            send_error(res, 500, "Error reading trace: " + std::string(e.what()));
+        }
+    });
+
+    // 14. Dispatch Live Agent Harness
+    svr.Post("/harness/run", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            json req_json = json::parse(req.body);
+            std::string provider = req_json.value("provider", "mock");
+            std::string model = req_json.value("model", "");
+            std::string api_key = req_json.value("api_key", "");
+            if (api_key.empty() && provider != "mock") {
+                api_key = EnvLoader::get_provider_key(provider);
+            }
+            std::string workflow_file = req_json.value("workflow", "agent_harness/sample_workflows/fullstack_ai_team.json");
+            int workers = req_json.value("workers", 2);
+
+            std::string runner_exe = "agent_harness_runner.exe";
+            if (!fs::exists(runner_exe)) {
+                runner_exe = "agent_harness/build/agent_harness_runner.exe";
+            }
+            if (!fs::exists(runner_exe)) {
+                send_error(res, 500, "agent_harness_runner.exe not found on server.");
+                return;
+            }
+
+            std::string cmd = runner_exe + " --workflow \"" + workflow_file + "\" --provider " + provider + " --workers " + std::to_string(workers);
+            if (!model.empty()) {
+                cmd += " --model \"" + model + "\"";
+            }
+            if (!api_key.empty()) {
+                cmd += " --api-key \"" + api_key + "\"";
+            }
+
+            int exit_code = std::system(cmd.c_str());
+            if (exit_code != 0) {
+                send_error(res, 500, "Harness runner exited with error code " + std::to_string(exit_code));
+                return;
+            }
+
+            fs::path trace_path = "agent_harness/execution_trace.json";
+            if (!fs::exists(trace_path)) {
+                send_error(res, 500, "Harness finished but execution_trace.json was not created.");
+                return;
+            }
+
+            std::ifstream f(trace_path);
+            json trace = json::parse(f);
+            res.set_content(trace.dump(), "application/json");
+        } catch (const std::exception& e) {
+            send_error(res, 400, "Error running agent harness: " + std::string(e.what()));
+        }
+    });
+
+    // 15. Benchmark Comparison: Common Naive Flow vs DAA Optimized Scheduler
+    svr.Post("/harness/compare", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            json req_json = json::parse(req.body);
+            std::string provider = req_json.value("provider", "mock");
+            std::string model = req_json.value("model", "");
+            std::string api_key = req_json.value("api_key", "");
+            if (api_key.empty() && provider != "mock") {
+                api_key = EnvLoader::get_provider_key(provider);
+            }
+            std::string workflow_file = req_json.value("workflow", "agent_harness/sample_workflows/deep_research_analysis.json");
+            int workers = req_json.value("workers", 2);
+            std::string competitor = req_json.value("competitor", "fifo");
+
+            std::string runner_exe = "agent_harness_runner.exe";
+            if (!fs::exists(runner_exe)) {
+                runner_exe = "agent_harness/build/agent_harness_runner.exe";
+            }
+            if (!fs::exists(runner_exe)) {
+                send_error(res, 500, "agent_harness_runner.exe not found on server.");
+                return;
+            }
+
+            std::string cmd = runner_exe + " --workflow \"" + workflow_file + "\" --provider " + provider + " --workers " + std::to_string(workers) + " --compare " + competitor;
+            if (!model.empty()) {
+                cmd += " --model \"" + model + "\"";
+            }
+            if (!api_key.empty()) {
+                cmd += " --api-key \"" + api_key + "\"";
+            }
+
+            int exit_code = std::system(cmd.c_str());
+            if (exit_code != 0) {
+                send_error(res, 500, "Comparison runner exited with error code " + std::to_string(exit_code));
+                return;
+            }
+
+            fs::path comp_path = "agent_harness/comparison_result.json";
+            if (!fs::exists(comp_path)) {
+                send_error(res, 500, "Comparison finished but comparison_result.json was not created.");
+                return;
+            }
+
+            std::ifstream f(comp_path);
+            json comp_data = json::parse(f);
+            res.set_content(comp_data.dump(), "application/json");
+        } catch (const std::exception& e) {
+            send_error(res, 400, "Error running comparison: " + std::string(e.what()));
+        }
+    });
+
+    // 16. Get Latest Comparison Result
+    svr.Get("/harness/latest-comparison", [](const httplib::Request&, httplib::Response& res) {
+        try {
+            fs::path comp_path = "agent_harness/comparison_result.json";
+            if (!fs::exists(comp_path)) {
+                send_error(res, 404, "No comparison trace found. Run comparison first.");
+                return;
+            }
+            std::ifstream f(comp_path);
+            if (!f.is_open()) {
+                send_error(res, 500, "Could not open comparison file.");
+                return;
+            }
+            json data = json::parse(f);
+            res.set_content(data.dump(), "application/json");
+        } catch (const std::exception& e) {
+            send_error(res, 500, "Error reading comparison: " + std::string(e.what()));
+        }
+    });
+
+    // 17. Launch Visible External Terminal Running Exact CLI Command
+    svr.Post("/harness/open-terminal", [](const httplib::Request& req, httplib::Response& res) {
+        try {
+            json req_json = json::parse(req.body);
+            std::string provider = req_json.value("provider", "mock");
+            std::string model = req_json.value("model", "");
+            std::string api_key = req_json.value("api_key", "");
+            if (api_key.empty() && provider != "mock") {
+                api_key = EnvLoader::get_provider_key(provider);
+            }
+            std::string workflow_file = req_json.value("workflow", "agent_harness/sample_workflows/deep_research_analysis.json");
+            int workers = req_json.value("workers", 2);
+            bool compare = req_json.value("compare", true);
+            std::string competitor = req_json.value("competitor", "fifo");
+
+            std::string runner_exe = ".\\agent_harness_runner.exe";
+            std::string cmd = runner_exe + " --workflow \"" + workflow_file + "\" --provider " + provider + " --workers " + std::to_string(workers);
+            if (compare) {
+                cmd += " --compare " + competitor;
+            }
+            if (!model.empty()) {
+                cmd += " --model \"" + model + "\"";
+            }
+            if (!api_key.empty()) {
+                cmd += " --api-key \"" + api_key + "\"";
+            }
+
+            std::string sys_cmd = "cmd.exe /c start powershell.exe -NoExit -Command \"Write-Host '===================================================' -ForegroundColor Cyan; Write-Host '  LAUNCHING C++ AGENT HARNESS VIA WEB DASHBOARD' -ForegroundColor Cyan; Write-Host '===================================================' -ForegroundColor Cyan; " + cmd + "\"";
+            std::system(sys_cmd.c_str());
+
+            json resp = {
+                {"status", "launched"},
+                {"command", cmd}
+            };
+            res.set_content(resp.dump(), "application/json");
+        } catch (const std::exception& e) {
+            send_error(res, 400, "Error spawning terminal: " + std::string(e.what()));
         }
     });
 

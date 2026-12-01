@@ -1,16 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Layers,
   Plus,
   Trash2,
   CheckCircle2,
   AlertTriangle,
-  Play,
-  RotateCcw,
-  Download,
-  Upload,
   FileText,
   Cpu,
+  GitFork,
+  X,
 } from 'lucide-react';
 
 export default function WorkflowBuilderView({
@@ -23,15 +21,80 @@ export default function WorkflowBuilderView({
   loading,
 }) {
   const [showJsonModal, setShowJsonModal] = useState(false);
+  const [showDagPreview, setShowDagPreview] = useState(true);
   const [jsonInput, setJsonInput] = useState('');
   const [newTask, setNewTask] = useState({
     task_id: '',
     name: '',
     duration: 5.0,
-    dependencies: '',
+    dependencies: [],
     task_type: 'compute',
     uses_llm: false,
   });
+
+  const tasks = useMemo(() => workflow?.tasks || [], [workflow]);
+
+  // Mini DAG Layout for Live Preview
+  const { previewNodes, previewEdges } = useMemo(() => {
+    if (!tasks.length) return { previewNodes: [], previewEdges: [] };
+
+    const ranks = {};
+    tasks.forEach((t) => { ranks[t.task_id] = 0; });
+
+    let changed = true;
+    let iter = 0;
+    while (changed && iter < tasks.length + 2) {
+      changed = false;
+      iter++;
+      tasks.forEach((t) => {
+        t.dependencies?.forEach((dep) => {
+          if (ranks[dep] !== undefined && ranks[dep] + 1 > ranks[t.task_id]) {
+            ranks[t.task_id] = ranks[dep] + 1;
+            changed = true;
+          }
+        });
+      });
+    }
+
+    const layerMap = {};
+    tasks.forEach((t) => {
+      const r = ranks[t.task_id] || 0;
+      if (!layerMap[r]) layerMap[r] = [];
+      layerMap[r].push(t);
+    });
+
+    const positions = {};
+    Object.entries(layerMap).forEach(([rStr, bucket]) => {
+      const r = parseInt(rStr, 10);
+      const x = 70 + r * 150;
+      const startY = 40;
+      bucket.forEach((t, i) => {
+        positions[t.task_id] = {
+          x,
+          y: startY + i * 65,
+          task: t,
+        };
+      });
+    });
+
+    const edges = [];
+    tasks.forEach((t) => {
+      t.dependencies?.forEach((dep) => {
+        if (positions[dep] && positions[t.task_id]) {
+          edges.push({
+            from: dep,
+            to: t.task_id,
+            x1: positions[dep].x + 45,
+            y1: positions[dep].y + 18,
+            x2: positions[t.task_id].x - 45,
+            y2: positions[t.task_id].y + 18,
+          });
+        }
+      });
+    });
+
+    return { previewNodes: Object.values(positions), previewEdges: edges };
+  }, [tasks]);
 
   const handleUpdateWorkerCount = (val) => {
     const num = Math.max(1, parseInt(val, 10) || 1);
@@ -45,6 +108,26 @@ export default function WorkflowBuilderView({
       const num = Math.max(1, parseInt(val, 10) || 1);
       setWorkflow((prev) => ({ ...prev, k_llm_slots: num }));
     }
+  };
+
+  const handleToggleDepForTask = (idx, depId) => {
+    setWorkflow((prev) => {
+      const updated = [...prev.tasks];
+      const cur = updated[idx].dependencies || [];
+      const next = cur.includes(depId) ? cur.filter((d) => d !== depId) : [...cur, depId];
+      updated[idx] = { ...updated[idx], dependencies: next };
+      return { ...prev, tasks: updated };
+    });
+  };
+
+  const handleToggleDepForNewTask = (depId) => {
+    setNewTask((prev) => {
+      const cur = Array.isArray(prev.dependencies)
+        ? prev.dependencies
+        : prev.dependencies.split(',').map((s) => s.trim()).filter(Boolean);
+      const next = cur.includes(depId) ? cur.filter((d) => d !== depId) : [...cur, depId];
+      return { ...prev, dependencies: next };
+    });
   };
 
   const handleUpdateTask = (index, field, value) => {
@@ -69,7 +152,7 @@ export default function WorkflowBuilderView({
       // Remove references in dependencies
       const cleaned = updated.map((t) => ({
         ...t,
-        dependencies: t.dependencies.filter((d) => d !== taskToDelete),
+        dependencies: t.dependencies?.filter((d) => d !== taskToDelete) || [],
       }));
       return { ...prev, tasks: cleaned };
     });
@@ -79,10 +162,12 @@ export default function WorkflowBuilderView({
     e.preventDefault();
     if (!newTask.task_id.trim()) return;
 
-    const deps = newTask.dependencies
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const deps = Array.isArray(newTask.dependencies)
+      ? newTask.dependencies
+      : newTask.dependencies
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
 
     setWorkflow((prev) => ({
       ...prev,
@@ -103,7 +188,7 @@ export default function WorkflowBuilderView({
       task_id: '',
       name: '',
       duration: 5.0,
-      dependencies: '',
+      dependencies: [],
       task_type: 'compute',
       uses_llm: false,
     });
@@ -206,6 +291,13 @@ export default function WorkflowBuilderView({
               ))}
             </select>
 
+            <button
+              className={`btn ${showDagPreview ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setShowDagPreview(!showDagPreview)}
+              title="Toggle Live DAG Structural Preview"
+            >
+              <GitFork size={15} /> {showDagPreview ? 'Hide DAG Preview' : 'Live DAG Preview'}
+            </button>
             <button className="btn btn-secondary" onClick={handleOpenJsonModal}>
               <FileText size={15} /> JSON Payload
             </button>
@@ -215,6 +307,61 @@ export default function WorkflowBuilderView({
           </div>
         </div>
       </div>
+
+      {/* Live DAG Structural Preview Pane */}
+      {showDagPreview && previewNodes.length > 0 && (
+        <div className="card" style={{ background: 'rgba(12, 16, 26, 0.95)', border: '1px solid var(--border-subtle)' }}>
+          <div className="card-header" style={{ paddingBottom: '0.5rem' }}>
+            <h3 className="card-title" style={{ fontSize: '0.95rem' }}>
+              <GitFork size={15} style={{ color: 'var(--cyan)' }} /> Live DAG Structural Preview
+            </h3>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              {previewNodes.length} nodes &bull; {previewEdges.length} precedence edges
+            </span>
+          </div>
+          <div style={{ overflowX: 'auto', padding: '0.5rem 0' }}>
+            <svg
+              width={Math.max(650, previewNodes.reduce((max, n) => Math.max(max, n.x + 120), 0))}
+              height={Math.max(160, previewNodes.reduce((max, n) => Math.max(max, n.y + 70), 0))}
+              style={{ display: 'block' }}
+            >
+              <defs>
+                <marker id="builder-arrow" viewBox="0 0 10 10" refX="18" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#6366f1" />
+                </marker>
+              </defs>
+              {previewEdges.map((e, i) => (
+                <path
+                  key={i}
+                  d={`M ${e.x1} ${e.y1} C ${(e.x1 + e.x2) / 2} ${e.y1}, ${(e.x1 + e.x2) / 2} ${e.y2}, ${e.x2} ${e.y2}`}
+                  fill="none"
+                  stroke="#6366f1"
+                  strokeWidth={1.5}
+                  markerEnd="url(#builder-arrow)"
+                />
+              ))}
+              {previewNodes.map((n) => (
+                <g key={n.task.task_id} transform={`translate(${n.x - 45}, ${n.y})`}>
+                  <rect
+                    width="90"
+                    height="36"
+                    rx="6"
+                    fill="rgba(22, 30, 46, 0.95)"
+                    stroke="var(--border-medium)"
+                    strokeWidth="1"
+                  />
+                  <text x="45" y="18" textAnchor="middle" fill="#f8fafc" fontSize="10.5" fontWeight="700" fontFamily="var(--font-mono)">
+                    {n.task.task_id}
+                  </text>
+                  <text x="45" y="30" textAnchor="middle" fill="var(--text-muted)" fontSize="9" fontFamily="var(--font-mono)">
+                    {n.task.duration}s
+                  </text>
+                </g>
+              ))}
+            </svg>
+          </div>
+        </div>
+      )}
 
       {/* Task List Table */}
       <div className="card">
@@ -268,14 +415,56 @@ export default function WorkflowBuilderView({
                     />
                   </td>
                   <td>
-                    <input
-                      type="text"
-                      className="form-input mono"
-                      style={{ width: '100%' }}
-                      placeholder="e.g. T1, T2"
-                      value={task.dependencies?.join(', ') || ''}
-                      onChange={(e) => handleUpdateTask(idx, 'dependencies', e.target.value)}
-                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', alignItems: 'center' }}>
+                        {task.dependencies?.map((dep) => (
+                          <span
+                            key={dep}
+                            className="badge mono"
+                            style={{
+                              background: 'rgba(99, 102, 241, 0.15)',
+                              border: '1px solid rgba(99, 102, 241, 0.35)',
+                              color: 'var(--primary)',
+                              fontSize: '0.72rem',
+                              padding: '0.15rem 0.35rem',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem',
+                            }}
+                          >
+                            {dep}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleDepForTask(idx, dep)}
+                              style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: 0, display: 'flex' }}
+                              title={`Remove ${dep}`}
+                            >
+                              <X size={11} />
+                            </button>
+                          </span>
+                        ))}
+                        <select
+                          className="form-select mono"
+                          style={{ padding: '0.2rem 0.45rem', fontSize: '0.72rem', width: 'auto' }}
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              handleToggleDepForTask(idx, e.target.value);
+                              e.target.value = '';
+                            }
+                          }}
+                        >
+                          <option value="">+ Predecessor</option>
+                          {tasks
+                            .filter((t) => t.task_id !== task.task_id && !task.dependencies?.includes(t.task_id))
+                            .map((t) => (
+                              <option key={t.task_id} value={t.task_id}>
+                                {t.task_id} ({t.name})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
                   </td>
                   <td>
                     <input
@@ -352,15 +541,37 @@ export default function WorkflowBuilderView({
               required
             />
           </div>
-          <div className="form-group" style={{ flex: '2 1 160px' }}>
-            <label className="form-label">Predecessors (comma-separated)</label>
-            <input
-              type="text"
-              placeholder="e.g. T1, T2"
-              className="form-input mono"
-              value={newTask.dependencies}
-              onChange={(e) => setNewTask({ ...newTask, dependencies: e.target.value })}
-            />
+          <div className="form-group" style={{ flex: '2 1 200px' }}>
+            <label className="form-label">Predecessors</label>
+            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center', minHeight: '34px' }}>
+              {tasks.length > 0 ? (
+                tasks.map((t) => {
+                  const isDep = Array.isArray(newTask.dependencies)
+                    ? newTask.dependencies.includes(t.task_id)
+                    : newTask.dependencies.split(',').map((s) => s.trim()).includes(t.task_id);
+                  return (
+                    <button
+                      key={t.task_id}
+                      type="button"
+                      onClick={() => handleToggleDepForNewTask(t.task_id)}
+                      className="badge mono"
+                      style={{
+                        background: isDep ? 'var(--primary)' : 'rgba(255,255,255,0.06)',
+                        color: isDep ? '#fff' : 'var(--text-secondary)',
+                        border: isDep ? '1px solid var(--primary)' : '1px solid var(--border-subtle)',
+                        cursor: 'pointer',
+                        padding: '0.2rem 0.5rem',
+                        fontSize: '0.75rem',
+                      }}
+                    >
+                      {t.task_id}
+                    </button>
+                  );
+                })
+              ) : (
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>None (first task)</span>
+              )}
+            </div>
           </div>
           <div className="form-group" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minWidth: '70px', paddingBottom: '0.25rem' }}>
             <label className="form-label" style={{ marginBottom: '0.4rem', fontSize: '0.75rem' }}>LLM Slot?</label>

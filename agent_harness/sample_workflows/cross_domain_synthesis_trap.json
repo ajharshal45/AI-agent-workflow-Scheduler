@@ -1,0 +1,61 @@
+{
+  "workflow_id": "cross_domain_synthesis_trap_01",
+  "name": "Multi-Agent Synthesis Trap (LPT & HEFT Fail)",
+  "number_of_workers": 2,
+  "tasks": [
+    {
+      "task_id": "T1_FastPrep",
+      "name": "Data Schema Normalization Agent",
+      "duration": 3.0,
+      "dependencies": [],
+      "task_type": "prep",
+      "role_name": "Data Schema Normalizer",
+      "prompt_template": "Normalize the ingestion data schemas across SQL, NoSQL, and vector embeddings into a canonical unified format."
+    },
+    {
+      "task_id": "T2_DeepCompute",
+      "name": "Multi-Modal Feature Synthesis Agent",
+      "duration": 3.0,
+      "dependencies": ["T1_FastPrep"],
+      "task_type": "analysis",
+      "role_name": "Feature Extraction Specialist",
+      "prompt_template": "Perform dense feature extraction and embedding alignments across normalized multimodal document tokens."
+    },
+    {
+      "task_id": "T3_QuickInitSecurity",
+      "name": "Cryptographic Key Handshake Agent",
+      "duration": 2.0,
+      "dependencies": [],
+      "task_type": "security",
+      "role_name": "Zero-Trust Security Auditor",
+      "prompt_template": "Perform automated TLS mutual authentication and zero-trust perimeter verification before pipeline execution."
+    },
+    {
+      "task_id": "T4_HeavyComputeSecurity",
+      "name": "Deep Threat Vector Analysis Agent",
+      "duration": 4.0,
+      "dependencies": ["T3_QuickInitSecurity"],
+      "task_type": "security",
+      "role_name": "Principal Threat Intelligence Analyst",
+      "prompt_template": "Execute static analysis, dependency vulnerability scans, and MITRE ATT&CK matrix threat model evaluations."
+    },
+    {
+      "task_id": "T5_QuickInitFinancial",
+      "name": "Cloud Ledger Reconciler Agent",
+      "duration": 2.0,
+      "dependencies": [],
+      "task_type": "finance",
+      "role_name": "FinOps Cloud Financial Auditor",
+      "prompt_template": "Audit multi-cloud billing ledgers, GPU reservation commits, and token expenditure quotas."
+    },
+    {
+      "task_id": "T6_HeavyComputeFinancial",
+      "name": "Predictive ROI & Cost Model Agent",
+      "duration": 4.0,
+      "dependencies": ["T5_QuickInitFinancial"],
+      "task_type": "finance",
+      "role_name": "Senior Financial Risk Modeler",
+      "prompt_template": "Construct multi-year discounted cash flow projections, token consumption curve simulations, and enterprise ROI breakeven graphs."
+    }
+  ]
+}

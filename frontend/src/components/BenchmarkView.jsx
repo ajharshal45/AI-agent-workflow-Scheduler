@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlaskConical, Play, Download, AlertTriangle, RefreshCw, Layers, Cpu, Clock } from 'lucide-react';
+import { FlaskConical, Play, Download, AlertTriangle, RefreshCw, Clock } from 'lucide-react';
 import { api } from '../api';
 
 export default function BenchmarkView() {
@@ -107,9 +107,10 @@ export default function BenchmarkView() {
   };
 
   // Check if user entered large task sizes with exact solvers
-  const hasExact = selectedAlgorithms.includes('branch_and_bound') || selectedAlgorithms.includes('exact_backtracking');
+  const hasBacktracking = selectedAlgorithms.includes('exact_backtracking');
+  const hasBnb = selectedAlgorithms.includes('branch_and_bound');
   const maxEnteredTask = Math.max(...parseNumberList(taskCounts), 0);
-  const showExponentialWarning = hasExact && maxEnteredTask > 14;
+  const showExponentialWarning = (hasBacktracking && maxEnteredTask > 12) || (hasBnb && maxEnteredTask > 14);
 
   return (
     <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
@@ -216,15 +217,16 @@ export default function BenchmarkView() {
           </div>
         </div>
 
-        {/* Complexity Warning Banner if N > 14 */}
+        {/* Complexity Warning Banner if N > 12 with Backtracking */}
         {showExponentialWarning && (
           <div className="alert alert-warning">
             <AlertTriangle size={18} />
             <div>
-              <strong>Exponential Search Warning:</strong>
+              <strong>Exponential Combinatorial Search Warning:</strong>
               <p style={{ marginTop: '0.2rem' }}>
-                Task sizes &gt; 14 with Exact Backtracking or Branch & Bound may have massive state spaces ($O(W^V)$).
-                The engine safely applies adaptive state caps (3,000 to 5,000 states) and timeouts (1.5s to 2.0s) to keep benchmark responses fast.
+                {hasBacktracking && maxEnteredTask > 12
+                  ? `Task size |V| = ${maxEnteredTask} (> 12) with Exhaustive Backtracking yields an unpruned search tree of size O(W^|V|). The C++ solver automatically activates a 50,000 state cutoff limit to prevent CPU lockup.`
+                  : `Task size |V| = ${maxEnteredTask} (> 14) with Branch & Bound may explore thousands of partial schedules. Adaptive lower-bound pruning and state caps will maintain system responsiveness.`}
               </p>
             </div>
           </div>

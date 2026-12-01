@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import DashboardView from './components/DashboardView';
 import WorkflowBuilderView from './components/WorkflowBuilderView';
@@ -8,6 +8,7 @@ import GanttView from './components/GanttView';
 import ComparisonView from './components/ComparisonView';
 import BenchmarkView from './components/BenchmarkView';
 import AboutAlgorithmsView from './components/AboutAlgorithmsView';
+import LiveAgentDispatcherView from './components/LiveAgentDispatcherView';
 import { api } from './api';
 
 const DEFAULT_WORKFLOW = {
@@ -38,48 +39,8 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [globalError, setGlobalError] = useState(null);
 
-  // Check health and load initial samples on mount
-  useEffect(() => {
-    let isMounted = true;
-
-    async function init() {
-      try {
-        await api.getHealth();
-        if (!isMounted) return;
-        setIsBackendOnline(true);
-
-        // Fetch sample workflow catalog
-        const sampleRes = await api.getSampleWorkflows();
-        if (isMounted && sampleRes.samples) {
-          setSampleList(sampleRes.samples);
-        }
-
-        // Try to load default research workflow from server
-        try {
-          const loadedWf = await api.getSampleWorkflow('research_workflow.json');
-          if (isMounted && loadedWf) {
-            setWorkflow(loadedWf);
-            await refreshWorkflowAlgorithms(loadedWf);
-            return;
-          }
-        } catch {
-          // Fallback to local default
-        }
-
-        await refreshWorkflowAlgorithms(DEFAULT_WORKFLOW);
-      } catch (err) {
-        if (!isMounted) return;
-        setIsBackendOnline(false);
-        setGlobalError('Could not connect to C++ scheduler server at http://127.0.0.1:8000. Start the server with: ./scheduler_server');
-      }
-    }
-
-    init();
-    return () => { isMounted = false; };
-  }, []);
-
   // Compute validation, critical path, and initial greedy schedule for a workflow
-  const refreshWorkflowAlgorithms = async (wf) => {
+  const refreshWorkflowAlgorithms = useCallback(async (wf) => {
     setLoading(true);
     setGlobalError(null);
     try {
@@ -111,7 +72,57 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Check health and load initial samples on mount with auto-retry
+  useEffect(() => {
+    let isMounted = true;
+    let timer = null;
+
+    async function init() {
+      try {
+        await api.getHealth();
+        if (!isMounted) return;
+        setIsBackendOnline(true);
+        setGlobalError(null);
+        if (timer) clearInterval(timer);
+
+        // Fetch sample workflow catalog
+        const sampleRes = await api.getSampleWorkflows();
+        if (isMounted && sampleRes.samples) {
+          setSampleList(sampleRes.samples);
+        }
+
+        // Try to load default research workflow from server
+        try {
+          const loadedWf = await api.getSampleWorkflow('research_workflow.json');
+          if (isMounted && loadedWf) {
+            setWorkflow(loadedWf);
+            await refreshWorkflowAlgorithms(loadedWf);
+            return;
+          }
+        } catch {
+          // Fallback to local default
+        }
+
+        await refreshWorkflowAlgorithms(DEFAULT_WORKFLOW);
+      } catch {
+        if (!isMounted) return;
+        setIsBackendOnline(false);
+        setGlobalError('Could not connect to C++ scheduler server at http://127.0.0.1:8000. Start the server with: ./scheduler_server');
+      }
+    }
+
+    init();
+    timer = setInterval(() => {
+      init();
+    }, 2000);
+
+    return () => {
+      isMounted = false;
+      if (timer) clearInterval(timer);
+    };
+  }, [refreshWorkflowAlgorithms]);
 
   // Handler: Validate button
   const handleValidate = async () => {
@@ -261,6 +272,9 @@ export default function App() {
             workflow={workflow}
             criticalPath={criticalPath}
             topologicalOrder={topologicalOrder}
+            sampleList={sampleList}
+            onLoadSample={handleLoadSample}
+            loading={loading}
           />
         )}
 
@@ -293,6 +307,8 @@ export default function App() {
         {activeTab === 'benchmark' && <BenchmarkView />}
 
         {activeTab === 'about' && <AboutAlgorithmsView />}
+
+        {activeTab === 'harness' && <LiveAgentDispatcherView />}
       </main>
     </div>
   );
