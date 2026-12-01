@@ -132,3 +132,65 @@ jobs:
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           }
 
+  highs-spike-ubuntu:
+    name: HiGHS Spike (Ubuntu)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential git
+
+      - name: Configure CMake
+        run: |
+          cmake -B experiments/highs_spike/build -S experiments/highs_spike -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="-include cstdint"
+
+      - name: Build HiGHS Spike
+        run: |
+          cmake --build experiments/highs_spike/build --config Release -j2
+
+      - name: Run HiGHS Spike
+        run: |
+          ./experiments/highs_spike/build/highs_spike
+
+  highs-spike-windows:
+    name: HiGHS Spike (Windows MSYS2/MinGW)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            git
+
+      - name: Configure CMake with MinGW
+        shell: msys2 {0}
+        run: |
+          cmake -B experiments/highs_spike/build-win -S experiments/highs_spike -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++" \
+            -DCMAKE_CXX_FLAGS="-include cstdint"
+
+      - name: Build HiGHS Spike (Windows)
+        shell: msys2 {0}
+        run: |
+          cmake --build experiments/highs_spike/build-win
+
+      - name: Run HiGHS Spike (Windows)
+        shell: msys2 {0}
+        run: |
+          ./experiments/highs_spike/build-win/highs_spike.exe
+
