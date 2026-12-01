@@ -912,6 +912,7 @@ void test_task4_oracle() {
 
     int greedy_subopt_count = 0;
     int k_binding_count = 0;
+    int weak_start_proven_count = 0;
 
     for (int i = 0; i < INSTANCE_COUNT; ++i) {
         int n = 5 + static_cast<int>(rng() % 3); // 5 to 7 tasks
@@ -944,7 +945,7 @@ void test_task4_oracle() {
         // 1. Compute Brute-Force Optimum
         double bf_opt = brute_force_optimal_makespan(wf, dag);
 
-        // 2. Compute Branch and Bound
+        // 2. Compute Branch and Bound (default all-greedy warm start)
         ScheduleResult res_bnb = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag);
 
         // 3. Compute Backtracking
@@ -952,6 +953,9 @@ void test_task4_oracle() {
 
         // 4. Compute Greedy
         ScheduleResult res_greedy = GreedyScheduler::schedule(wf, PriorityPolicy::CRITICAL_PATH, &dag);
+
+        // 5. Compute Branch and Bound with Weak Warm Start
+        ScheduleResult res_bnb_weak = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, true, false, true);
 
         if (res_greedy.makespan > bf_opt + 1e-9) {
             greedy_subopt_count++;
@@ -985,6 +989,17 @@ void test_task4_oracle() {
                         ") must equal brute force optimum (" + std::to_string(bf_opt) + ") on instance " + std::to_string(i));
         }
 
+        // Weak warm start Branch and Bound (when proven) equals brute-force optimum
+        if (res_bnb_weak.optimality_proven) {
+            weak_start_proven_count++;
+            TEST_ASSERT(std::abs(res_bnb_weak.makespan - bf_opt) < 1e-9,
+                        "BnB (weak start) makespan (" + std::to_string(res_bnb_weak.makespan) +
+                        ") must equal brute force optimum (" + std::to_string(bf_opt) + ") on instance " + std::to_string(i));
+        } else {
+            std::cout << "    [Notice] Instance " << i << " not proven optimal under weak warm start: status="
+                      << res_bnb_weak.status << ", states=" << res_bnb_weak.states_explored << "\n";
+        }
+
         // Greedy >= optimum >= combined lower bound
         TEST_ASSERT(res_greedy.makespan >= bf_opt - 1e-9,
                     "Greedy makespan (" + std::to_string(res_greedy.makespan) +
@@ -997,6 +1012,7 @@ void test_task4_oracle() {
     std::cout << "  [Oracle Suite Metrics across " << INSTANCE_COUNT << " instances]:\n";
     std::cout << "    Instances where Greedy > Optimum: " << greedy_subopt_count << "\n";
     std::cout << "    Instances where K binds (Opt(K=1) > Opt(K unset)): " << k_binding_count << "\n";
+    std::cout << "    Instances proven optimal under Weak Start: " << weak_start_proven_count << " / " << INSTANCE_COUNT << "\n";
 
     TEST_ASSERT(k_binding_count >= 5,
                 "At least 5 instances must have K binding, but got " + std::to_string(k_binding_count));
@@ -1404,6 +1420,76 @@ void test_critical_path_slack_crashing_pareto() {
     std::cout << "  -> Critical-Path Slack Crashing Tests PASSED.\n";
 }
 
+void test_task4c_weak_start_known_values() {
+    std::cout << "[TEST] Running Task 4c Weak-Start Search on Known-Value Files...\n";
+
+    struct WeakStartKnownCase {
+        std::string filename;
+        int workers;
+        std::optional<int> k;
+        double expected_optimum;
+        std::string label;
+    };
+
+    std::vector<WeakStartKnownCase> cases = {
+        {"sample_data/research_pipeline_llm.json", 2, 1, 33.0, "research_pipeline_llm W=2 K=1"},
+        {"sample_data/research_pipeline_llm.json", 2, 2, 27.0, "research_pipeline_llm W=2 K=2"},
+        {"sample_data/research_pipeline_llm_w4.json", 4, 1, 33.0, "research_pipeline_llm_w4 W=4 K=1"},
+        {"sample_data/research_pipeline_llm_w4.json", 4, 2, 24.0, "research_pipeline_llm_w4 W=4 K=2"},
+        {"sample_data/research_pipeline_llm_w4.json", 4, 3, 23.0, "research_pipeline_llm_w4 W=4 K=3"},
+        {"sample_data/research_pipeline_llm_w4.json", 4, std::nullopt, 21.0, "research_pipeline_llm_w4 W=4 K unset"}
+    };
+
+    for (const auto& c : cases) {
+        Workflow wf = WorkflowReader::read_from_file(c.filename);
+        wf.number_of_workers = c.workers;
+        wf.k_llm_slots = c.k;
+        DAG dag(wf.tasks);
+
+        // Run with weak warm start (use_weak_warm_start = true)
+        ScheduleResult res = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, true, false, true);
+
+        if (!res.optimality_proven) {
+            std::cout << "  [Limit Hit] " << c.label << " hit limit under weak start: states="
+                      << res.states_explored << ", runtime=" << res.runtime_us << " us, status=" << res.status << "\n";
+        } else {
+            std::cout << "  [Proven Optimal] " << c.label << ": makespan=" << res.makespan
+                      << ", states=" << res.states_explored << ", runtime=" << res.runtime_us << " us\n";
+        }
+
+        TEST_ASSERT(std::abs(res.makespan - c.expected_optimum) < 1e-9,
+                    c.label + " makespan (" + std::to_string(res.makespan) +
+                    ") must equal expected optimum (" + std::to_string(c.expected_optimum) + ")");
+    }
+
+    std::cout << "  -> Task 4c Weak-Start Known-Value Tests PASSED.\n";
+}
+
+void test_task4c_weak_start_pruning_equivalence() {
+    std::cout << "[TEST] Running Task 4c Weak-Start Pruning Equivalence Test (with vs without LB_llm)...\n";
+
+    Workflow wf = WorkflowReader::read_from_file("sample_data/research_pipeline_llm.json");
+    wf.number_of_workers = 2;
+    wf.k_llm_slots = 1;
+    DAG dag(wf.tasks);
+
+    // With LB_llm on and weak start
+    ScheduleResult res_with = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, true, false, true);
+    // With LB_llm off and weak start
+    ScheduleResult res_without = BranchAndBoundScheduler::schedule(wf, 50000, 5.0, &dag, false, false, true);
+
+    std::cout << "  [research_pipeline_llm W=2, K=1 Weak-Start States Explored]:\n";
+    std::cout << "    With LB_llm:    " << res_with.states_explored << " states, makespan=" << res_with.makespan << "\n";
+    std::cout << "    Without LB_llm: " << res_without.states_explored << " states, makespan=" << res_without.makespan << "\n";
+
+    TEST_ASSERT(std::abs(res_with.makespan - res_without.makespan) < 1e-9,
+                "Weak start makespan with LB_llm (" + std::to_string(res_with.makespan) +
+                ") must equal makespan without LB_llm (" + std::to_string(res_without.makespan) + ")");
+    TEST_ASSERT(std::abs(res_with.makespan - 33.0) < 1e-9, "Weak start makespan must equal 33.0");
+
+    std::cout << "  -> Task 4c Weak-Start Pruning Equivalence Test PASSED.\n";
+}
+
 int main() {
     std::cout << "===================================================================\n";
     std::cout << "          COMPREHENSIVE UNIT & INTEGRATION TEST SUITE\n";
@@ -1443,6 +1529,10 @@ int main() {
     run_test("test_sliding_window_token_tracker", test_sliding_window_token_tracker);
     run_test("test_sliding_window_token_lower_bound", test_sliding_window_token_lower_bound);
     run_test("test_critical_path_slack_crashing_pareto", test_critical_path_slack_crashing_pareto);
+
+    // Task 4c test suites
+    run_test("test_task4c_weak_start_known_values", test_task4c_weak_start_known_values);
+    run_test("test_task4c_weak_start_pruning_equivalence", test_task4c_weak_start_pruning_equivalence);
 
     if (failures.empty()) {
         std::cout << "\n===================================================================\n";

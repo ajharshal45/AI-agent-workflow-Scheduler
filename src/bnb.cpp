@@ -43,7 +43,8 @@ ScheduleResult BranchAndBoundScheduler::schedule(
     double time_limit_sec,
     const DAG* prebuilt_dag,
     bool enable_llm_bound,
-    bool use_old_warm_start
+    bool use_old_warm_start,
+    bool use_weak_warm_start
 ) {
     auto start_time_clock = std::chrono::high_resolution_clock::now();
 
@@ -134,7 +135,10 @@ ScheduleResult BranchAndBoundScheduler::schedule(
     double best_makespan = 1e18;
     std::vector<ScheduledTask> best_schedule;
 
-    if (use_old_warm_start) {
+    if (use_weak_warm_start) {
+        // Weak warm start: initial upper bound is sum of all task durations plus 1, with no initial schedule
+        best_makespan = total_work + 1.0;
+    } else if (use_old_warm_start) {
         // OLD warm start: only the CRITICAL_PATH parallel greedy schedule
         best_greedy_res = GreedyScheduler::schedule(workflow, PriorityPolicy::CRITICAL_PATH, &dag);
         if (best_greedy_res.status == "OPTIMAL" || best_greedy_res.status == "HEURISTIC") {
@@ -168,8 +172,8 @@ ScheduleResult BranchAndBoundScheduler::schedule(
         }
     }
 
-    // Root check: If greedy equals combined lower bound, return immediately as optimal
-    if (std::abs(best_makespan - result.lower_bound) < 1e-9) {
+    // Root check: If not in weak warm start and greedy equals combined lower bound, return immediately as optimal
+    if (!use_weak_warm_start && std::abs(best_makespan - result.lower_bound) < 1e-9) {
         auto end_time_clock = std::chrono::high_resolution_clock::now();
         best_greedy_res.algorithm = "Branch and Bound";
         best_greedy_res.states_explored = 1;

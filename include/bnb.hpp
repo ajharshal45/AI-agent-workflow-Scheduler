@@ -13,7 +13,8 @@ public:
         double time_limit_sec = 5.0,
         const DAG* prebuilt_dag = nullptr,
         bool enable_llm_bound = true,
-        bool use_old_warm_start = false
+        bool use_old_warm_start = false,
+        bool use_weak_warm_start = false
     );
 };
 
